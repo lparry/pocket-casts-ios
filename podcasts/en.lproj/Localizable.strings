@@ -3280,6 +3280,12 @@
 /* Summary for the App Intent that extends the sleep timer. ${minutes} is the number of minutes to add. Keep the ${minutes} placeholder unchanged. */
 "siri_shortcut_extend_sleep_timer_parameter_summary" = "Extend Sleep Timer by ${minutes} mins";
 
+/* Description for the App Intent that marks the current episode as played. */
+"siri_shortcut_mark_as_played_description" = "Marks the current Pocket Casts episode as played.";
+
+/* Error shown when the Mark as Played App Intent cannot find the current episode. */
+"siri_shortcut_mark_as_played_no_episode_error" = "There’s no current episode to mark as played.";
+
 /* Siri shortcut title for marking the current episode as played */
 "siri_shortcut_mark_as_played_title" = "Mark Current Episode as Played";
 

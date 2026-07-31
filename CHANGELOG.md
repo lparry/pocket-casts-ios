@@ -1,6 +1,7 @@
 8.28
 -----
 - Read the region's translated name for the Discover region button in VoiceOver [#5881](https://github.com/Automattic/pocket-casts-ios/pull/5881)
+- Add App Shortcuts for resuming and pausing playback, playing Up Next or a suggested episode, skipping chapters, marking episodes as played and extending the sleep timer
 
 8.27
 -----

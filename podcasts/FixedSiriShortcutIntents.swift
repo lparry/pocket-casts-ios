@@ -3,6 +3,7 @@ import AppIntents
 enum FixedSiriShortcutAction: Equatable {
     case extendSleepTimer(minutes: Int)
     case resumePlayback
+    case pausePlayback
 }
 
 enum FixedSiriShortcutActionResult: Equatable {
@@ -34,6 +35,15 @@ extension PlaybackManager: FixedSiriShortcutPlaybackStarting {
     }
 }
 
+@MainActor
+protocol FixedSiriShortcutPlaybackPausing {
+    var isPlaying: Bool { get }
+
+    func pause(userInitiated: Bool)
+}
+
+extension PlaybackManager: FixedSiriShortcutPlaybackPausing {}
+
 protocol FixedSiriShortcutActionPerforming {
     @MainActor
     @discardableResult
@@ -48,7 +58,16 @@ extension SiriShortcutsManager: FixedSiriShortcutActionPerforming {
             return extendSleepTimer(addTime: minutes) ? .success : .unavailable
         case .resumePlayback:
             return await resumePlayback(using: PlaybackManager.shared)
+        case .pausePlayback:
+            return pauseCurrentPlayback(using: PlaybackManager.shared)
         }
+    }
+
+    @MainActor
+    func pauseCurrentPlayback(using playbackPauser: any FixedSiriShortcutPlaybackPausing) -> FixedSiriShortcutActionResult {
+        guard playbackPauser.isPlaying else { return .unavailable }
+
+        return pausePlayback(using: playbackPauser) == .success ? .success : .unavailable
     }
 
     @MainActor
@@ -72,6 +91,14 @@ enum ExtendSleepTimerIntentError: LocalizedError, Equatable {
         case .invalidMinutes:
             L10n.siriShortcutExtendSleepTimerInvalidMinutesError
         }
+    }
+}
+
+enum PausePlaybackIntentError: LocalizedError, Equatable {
+    case nothingPlaying
+
+    var errorDescription: String? {
+        L10n.siriShortcutPausePlaybackNothingPlayingError
     }
 }
 
@@ -123,6 +150,39 @@ struct ResumePlaybackIntent: AudioPlaybackIntent {
             throw ResumePlaybackIntentError.noEpisode
         case .playbackFailed:
             throw ResumePlaybackIntentError.playbackFailed
+        }
+    }
+}
+
+struct PausePlaybackIntent: AudioPlaybackIntent {
+    static var title = LocalizedStringResource(
+        "siri_shortcut_pause_title",
+        defaultValue: "Pause Current Episode",
+        table: "Localizable"
+    )
+    static var description = IntentDescription(
+        LocalizedStringResource(
+            "siri_shortcut_pause_playback_description",
+            defaultValue: "Pauses playback in Pocket Casts.",
+            table: "Localizable"
+        )
+    )
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
+    static var openAppWhenRun: Bool { false }
+
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background] }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await perform(using: SiriShortcutsManager.shared)
+        return .result()
+    }
+
+    @MainActor
+    func perform(using actionPerformer: any FixedSiriShortcutActionPerforming) async throws {
+        guard await actionPerformer.perform(.pausePlayback) == .success else {
+            throw PausePlaybackIntentError.nothingPlaying
         }
     }
 }

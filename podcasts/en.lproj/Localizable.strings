@@ -3292,11 +3292,17 @@
 /* Siri shortcut invocation phrase for opening a specified filter. '%1$@' is the placeholder for the specified filter. */
 "siri_shortcut_open_filter_phrase" = "Open %1$@";
 
+/* Description of the Pause Playback app intent. */
+"siri_shortcut_pause_playback_description" = "Pauses playback in Pocket Casts.";
+
 /* Siri shortcut title for pausing the current episode */
 "siri_shortcut_pause_title" = "Pause Current Episode";
 
 /* Siri shortcut invocation phrase for pausing the current episode */
 "siri_shortcut_pause_phrase" = "Pause";
+
+/* Error shown when the Pause shortcut runs while nothing is playing */
+"siri_shortcut_pause_playback_nothing_playing_error" = "Nothing is playing.";
 
 /* Siri shortcut title for playing all episodes of a particular filter */
 "siri_shortcut_play_all_title" = "Playing all episodes";

@@ -41,7 +41,7 @@ enum PlaybackActionHelper {
 
         if PlaybackManager.shared.isPlaying {
             PlaybackManager.shared.pause()
-                return true
+            return true
         }
 
         return await withCheckedContinuation { continuation in

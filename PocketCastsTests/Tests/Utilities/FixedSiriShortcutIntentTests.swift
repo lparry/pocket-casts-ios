@@ -162,6 +162,62 @@ final class FixedSiriShortcutIntentTests: XCTestCase {
 
         await fulfillment(of: [failure, completion], timeout: 1)
     }
+
+    @MainActor
+    func testPausePlaybackPerformsPauseAction() async throws {
+        let performer = RecordingFixedSiriShortcutActionPerformer()
+
+        try await PausePlaybackIntent().perform(using: performer)
+
+        XCTAssertEqual(performer.performedActions, [.pausePlayback])
+    }
+
+    @MainActor
+    func testPausePlaybackFailsWhenNothingIsPlaying() async {
+        let performer = RecordingFixedSiriShortcutActionPerformer(result: .unavailable)
+
+        do {
+            try await PausePlaybackIntent().perform(using: performer)
+            XCTFail("Expected pause playback to fail")
+        } catch {
+            XCTAssertEqual(error as? PausePlaybackIntentError, .nothingPlaying)
+        }
+        XCTAssertEqual(performer.performedActions, [.pausePlayback])
+    }
+
+    @MainActor
+    func testPauseCurrentPlaybackIsUnavailableWhenNothingIsPlaying() {
+        let playbackPauser = RecordingFixedSiriShortcutPlaybackPauser(isPlaying: false)
+
+        let result = SiriShortcutsManager.shared.pauseCurrentPlayback(using: playbackPauser)
+
+        XCTAssertEqual(result, .unavailable)
+        XCTAssertEqual(playbackPauser.pauseCallCount, 0)
+    }
+
+    @MainActor
+    func testPauseCurrentPlaybackPausesWhenPlaying() {
+        let playbackPauser = RecordingFixedSiriShortcutPlaybackPauser(isPlaying: true)
+        defer { AnalyticsPlaybackHelper.shared.currentSource = nil }
+
+        let result = SiriShortcutsManager.shared.pauseCurrentPlayback(using: playbackPauser)
+
+        XCTAssertEqual(result, .success)
+        XCTAssertEqual(playbackPauser.pauseCallCount, 1)
+    }
+
+    @MainActor
+    func testPausePlaybackDoesNotChangePlaybackSourceWhenAlreadyPaused() {
+        let playbackPauser = RecordingFixedSiriShortcutPlaybackPauser(isPlaying: false)
+        AnalyticsPlaybackHelper.shared.currentSource = .unknown
+        defer { AnalyticsPlaybackHelper.shared.currentSource = nil }
+
+        let result = SiriShortcutsManager.shared.pausePlayback(using: playbackPauser)
+
+        XCTAssertEqual(result, .success)
+        XCTAssertEqual(AnalyticsPlaybackHelper.shared.currentSource, .unknown)
+        XCTAssertEqual(playbackPauser.pauseCallCount, 1)
+    }
 }
 
 @MainActor
@@ -193,5 +249,19 @@ private final class RecordingFixedSiriShortcutPlaybackStarter: FixedSiriShortcut
     func startPlayback() async -> FixedSiriShortcutActionResult {
         startPlaybackCallCount += 1
         return playbackStarted ? .success : .playbackFailed
+    }
+}
+
+@MainActor
+private final class RecordingFixedSiriShortcutPlaybackPauser: FixedSiriShortcutPlaybackPausing {
+    let isPlaying: Bool
+    private(set) var pauseCallCount = 0
+
+    init(isPlaying: Bool) {
+        self.isPlaying = isPlaying
+    }
+
+    func pause(userInitiated: Bool) {
+        pauseCallCount += 1
     }
 }

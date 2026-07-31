@@ -3259,11 +3259,26 @@
 /* Label indicating which account is not signed in. */
 "signed_out" = "Not Signed In";
 
+/* Description of the Extend Sleep Timer app intent. */
+"siri_shortcut_extend_sleep_timer_description" = "Extends the sleep timer by a chosen number of minutes.";
+
 /* Siri shortcut phrase for increasing the sleep timer by a specified amount.*/
 "siri_shortcut_extend_sleep_timer_five_min" = "Extend sleep timer by 5 minutes";
 
 /* Siri shortcut title for increasing the sleep timer by a specified amount. '%1$@' is the placeholder for the time specified amount or time. */
 "siri_shortcut_extend_sleep_timer" = "Set sleep timer to %1$@";
+
+/* Error shown when the extend sleep timer App Intent is given a number of minutes outside the supported range. */
+"siri_shortcut_extend_sleep_timer_invalid_minutes_error" = "The number of minutes must be between 1 and 300.";
+
+/* Title for the number of minutes parameter in the extend sleep timer App Intent. */
+"siri_shortcut_extend_sleep_timer_minutes_title" = "Minutes";
+
+/* Error shown when the extend sleep timer App Intent runs while no sleep timer is active. */
+"siri_shortcut_extend_sleep_timer_no_active_timer_error" = "There’s no active sleep timer to extend.";
+
+/* Summary for the App Intent that extends the sleep timer. ${minutes} is the number of minutes to add. Keep the ${minutes} placeholder unchanged. */
+"siri_shortcut_extend_sleep_timer_parameter_summary" = "Extend Sleep Timer by ${minutes} mins";
 
 /* Siri shortcut title for marking the current episode as played */
 "siri_shortcut_mark_as_played_title" = "Mark Current Episode as Played";

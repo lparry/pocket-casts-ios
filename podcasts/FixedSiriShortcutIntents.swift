@@ -9,6 +9,7 @@ enum FixedSiriShortcutAction: Equatable {
     case playUpNext
     case playSuggested
     case nextChapter
+    case previousChapter
 }
 
 enum FixedSiriShortcutActionResult: Equatable {
@@ -108,6 +109,23 @@ extension PlaybackManager: FixedSiriShortcutNextChapterPlaying {
     }
 }
 
+@MainActor
+protocol FixedSiriShortcutPreviousChapterPlaying {
+    func startPreviousChapter() async -> FixedSiriShortcutActionResult
+}
+
+extension PlaybackManager: FixedSiriShortcutPreviousChapterPlaying {
+    func startPreviousChapter() async -> FixedSiriShortcutActionResult {
+        await withCheckedContinuation { continuation in
+            skipToPreviousChapter(
+                startPlaybackAfterSkip: true,
+                completion: { continuation.resume(returning: .success) },
+                failure: { continuation.resume(returning: .unavailable) }
+            )
+        }
+    }
+}
+
 protocol FixedSiriShortcutActionPerforming {
     @MainActor
     @discardableResult
@@ -130,6 +148,8 @@ extension SiriShortcutsManager: FixedSiriShortcutActionPerforming {
             return await playSuggestedAsync()
         case .nextChapter:
             return await skipToNextChapter(using: PlaybackManager.shared)
+        case .previousChapter:
+            return await skipToPreviousChapter(using: PlaybackManager.shared)
         }
     }
 
@@ -159,6 +179,12 @@ extension SiriShortcutsManager: FixedSiriShortcutActionPerforming {
     func skipToNextChapter(using chapterPlayer: any FixedSiriShortcutNextChapterPlaying) async -> FixedSiriShortcutActionResult {
         AnalyticsHelper.siriChapterChanged()
         return await chapterPlayer.startNextChapter()
+    }
+
+    @MainActor
+    func skipToPreviousChapter(using chapterPlayer: any FixedSiriShortcutPreviousChapterPlaying) async -> FixedSiriShortcutActionResult {
+        AnalyticsHelper.siriChapterChanged()
+        return await chapterPlayer.startPreviousChapter()
     }
 }
 
@@ -234,6 +260,14 @@ enum NextChapterIntentError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         L10n.siriShortcutNextChapterUnavailableError
+    }
+}
+
+enum PreviousChapterIntentError: LocalizedError, Equatable {
+    case unavailable
+
+    var errorDescription: String? {
+        L10n.siriShortcutPreviousChapterUnavailableError
     }
 }
 
@@ -428,6 +462,39 @@ struct NextChapterIntent: AudioPlaybackIntent {
     func perform(using actionPerformer: any FixedSiriShortcutActionPerforming) async throws {
         guard await actionPerformer.perform(.nextChapter) == .success else {
             throw NextChapterIntentError.unavailable
+        }
+    }
+}
+
+struct PreviousChapterIntent: AudioPlaybackIntent {
+    static var title = LocalizedStringResource(
+        "siri_shortcut_previous_chapter",
+        defaultValue: "Previous chapter",
+        table: "Localizable"
+    )
+    static var description = IntentDescription(
+        LocalizedStringResource(
+            "siri_shortcut_previous_chapter_description",
+            defaultValue: "Skips to the previous chapter in Pocket Casts.",
+            table: "Localizable"
+        )
+    )
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
+    static var openAppWhenRun: Bool { false }
+
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background] }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await perform(using: SiriShortcutsManager.shared)
+        return .result()
+    }
+
+    @MainActor
+    func perform(using actionPerformer: any FixedSiriShortcutActionPerforming) async throws {
+        guard await actionPerformer.perform(.previousChapter) == .success else {
+            throw PreviousChapterIntentError.unavailable
         }
     }
 }

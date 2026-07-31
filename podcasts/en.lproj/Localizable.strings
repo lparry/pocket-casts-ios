@@ -3361,6 +3361,12 @@
 /* Siri shortcut title and phrase for having siri skip to the previous chapter of a podcast */
 "siri_shortcut_previous_chapter" = "Previous chapter";
 
+/* Description for the App Intent that skips to the previous chapter. */
+"siri_shortcut_previous_chapter_description" = "Skips to the previous chapter in Pocket Casts.";
+
+/* Error shown when the Previous Chapter App Intent cannot skip to another chapter. */
+"siri_shortcut_previous_chapter_unavailable_error" = "Unable to skip to the previous chapter.";
+
 /* Description for the App Intent that resumes playback. */
 "siri_shortcut_resume_playback_description" = "Resumes playback in Pocket Casts.";
 

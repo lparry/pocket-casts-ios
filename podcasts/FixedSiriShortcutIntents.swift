@@ -1,15 +1,24 @@
 import AppIntents
+import PocketCastsDataModel
+import PocketCastsServer
 
 enum FixedSiriShortcutAction: Equatable {
     case extendSleepTimer(minutes: Int)
     case resumePlayback
     case pausePlayback
     case playUpNext
+    case playSuggested
 }
 
 enum FixedSiriShortcutActionResult: Equatable {
     case success
     case unavailable
+    case playbackFailed
+}
+
+enum FixedSiriShortcutSuggestedEpisodePlaybackResult: Equatable {
+    case success
+    case notFound
     case playbackFailed
 }
 
@@ -67,6 +76,20 @@ extension PlaybackManager: FixedSiriShortcutUpNextPlaying {
     }
 }
 
+@MainActor
+protocol FixedSiriShortcutSuggestedEpisodePlaying {
+    func startSuggestedEpisode(uuid: String) async -> FixedSiriShortcutSuggestedEpisodePlaybackResult
+}
+
+extension PlaybackManager: FixedSiriShortcutSuggestedEpisodePlaying {
+    func startSuggestedEpisode(uuid: String) async -> FixedSiriShortcutSuggestedEpisodePlaybackResult {
+        guard let episode = DataManager.shared.findEpisode(uuid: uuid) else { return .notFound }
+
+        AnalyticsPlaybackHelper.shared.currentSource = .siri
+        return await loadAndPlay(episode: episode, overrideUpNext: false) ? .success : .playbackFailed
+    }
+}
+
 protocol FixedSiriShortcutActionPerforming {
     @MainActor
     @discardableResult
@@ -85,6 +108,8 @@ extension SiriShortcutsManager: FixedSiriShortcutActionPerforming {
             return pauseCurrentPlayback(using: PlaybackManager.shared)
         case .playUpNext:
             return await playUpNext(using: PlaybackManager.shared)
+        case .playSuggested:
+            return await playSuggestedAsync()
         }
     }
 
@@ -155,6 +180,23 @@ enum PlayUpNextIntentError: LocalizedError, Equatable {
         switch self {
         case .noEpisode:
             L10n.siriShortcutPlayUpNextNoEpisodeError
+        case .playbackFailed:
+            L10n.podcastDetailsPlaybackError
+        }
+    }
+}
+
+enum PlaySuggestedIntentError: LocalizedError, Equatable {
+    case signInRequired
+    case unavailable
+    case playbackFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .signInRequired:
+            L10n.signInPrompt
+        case .unavailable:
+            L10n.siriShortcutPlaySuggestedUnavailableError
         case .playbackFailed:
             L10n.podcastDetailsPlaybackError
         }
@@ -266,6 +308,59 @@ struct PlayUpNextIntent: AudioPlaybackIntent {
             throw PlayUpNextIntentError.noEpisode
         case .playbackFailed:
             throw PlayUpNextIntentError.playbackFailed
+        }
+    }
+}
+
+struct PlaySuggestedIntent: AudioPlaybackIntent {
+    static var title = LocalizedStringResource(
+        "siri_shortcut_play_suggested_intent_title",
+        defaultValue: "Play a Suggested Episode",
+        table: "Localizable"
+    )
+    static var description = IntentDescription(
+        LocalizedStringResource(
+            "siri_shortcut_play_suggested_description",
+            defaultValue: "Plays a suggested episode in Pocket Casts.",
+            table: "Localizable"
+        )
+    )
+    static var authenticationPolicy: IntentAuthenticationPolicy { .alwaysAllowed }
+    static var openAppWhenRun: Bool { false }
+
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { [.background] }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await perform(
+            using: SiriShortcutsManager.shared,
+            isUserLoggedIn: SyncManager.isUserLoggedIn()
+        )
+        return .result()
+    }
+
+    @MainActor
+    func perform(using actionPerformer: any FixedSiriShortcutActionPerforming) async throws {
+        try await perform(using: actionPerformer, isUserLoggedIn: true)
+    }
+
+    @MainActor
+    func perform(
+        using actionPerformer: any FixedSiriShortcutActionPerforming,
+        isUserLoggedIn: Bool
+    ) async throws {
+        guard isUserLoggedIn else {
+            throw PlaySuggestedIntentError.signInRequired
+        }
+
+        switch await actionPerformer.perform(.playSuggested) {
+        case .success:
+            return
+        case .unavailable:
+            throw PlaySuggestedIntentError.unavailable
+        case .playbackFailed:
+            throw PlaySuggestedIntentError.playbackFailed
         }
     }
 }

@@ -173,29 +173,62 @@ class PlaybackManager: ServerPlaybackDelegate {
         queue.recordUpNextUserInteraction()
     }
 
-    func load(episode: BaseEpisode, autoPlay: Bool, overrideUpNext: Bool, saveCurrentEpisode: Bool = true, completion: (() -> Void)? = nil) {
+    func load(
+        episode: BaseEpisode,
+        autoPlay: Bool,
+        overrideUpNext: Bool,
+        saveCurrentEpisode: Bool = true,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
         FileLog.shared.addMessage("Loading \(episode.displayableTitle()) with UUID \(episode.uuid) autoPlay \(autoPlay) overrideUpNext: \(overrideUpNext)")
 
         // if the user has built an Up Next list, preserve that but make this the currently playing episode
         if !overrideUpNext, queue.upNextCount() > 0, let currEpisode = currentEpisode, currEpisode.uuid != episode.uuid {
-            switchTo(episodeToPlay: episode, autoPlay: autoPlay, completion: completion)
+            switchTo(episodeToPlay: episode, autoPlay: autoPlay, completion: completion, failure: failure)
 
             return
         }
 
-        performLoad(episode: episode, autoPlay: autoPlay, overrideUpNext: overrideUpNext, saveCurrentEpisode: saveCurrentEpisode, completion: completion)
+        performLoad(
+            episode: episode,
+            autoPlay: autoPlay,
+            overrideUpNext: overrideUpNext,
+            saveCurrentEpisode: saveCurrentEpisode,
+            completion: completion,
+            failure: failure
+        )
     }
 
-    private func switchTo(episodeToPlay: BaseEpisode, autoPlay: Bool, completion: (() -> Void)? = nil) {
+    private func switchTo(
+        episodeToPlay: BaseEpisode,
+        autoPlay: Bool,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
         cancelUpdateTimer()
 
-        performLoad(episode: episodeToPlay, autoPlay: autoPlay, overrideUpNext: false, saveCurrentEpisode: false, completion: completion)
+        performLoad(
+            episode: episodeToPlay,
+            autoPlay: autoPlay,
+            overrideUpNext: false,
+            saveCurrentEpisode: false,
+            completion: completion,
+            failure: failure
+        )
 
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.playbackTrackChanged)
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.upNextQueueChanged)
     }
 
-    private func performLoad(episode: BaseEpisode, autoPlay: Bool, overrideUpNext: Bool, saveCurrentEpisode: Bool, completion: (() -> Void)?) {
+    private func performLoad(
+        episode: BaseEpisode,
+        autoPlay: Bool,
+        overrideUpNext: Bool,
+        saveCurrentEpisode: Bool,
+        completion: (() -> Void)?,
+        failure: (() -> Void)?
+    ) {
         let episodeIsChanging = episode.uuid != currentEpisode?.uuid
 
         // A new episode shouldn't inherit the previous one's "watch downloaded video" choice.
@@ -243,11 +276,24 @@ class PlaybackManager: ServerPlaybackDelegate {
 
         if autoPlay {
             NotificationCenter.postOnMainThread(notification: Constants.Notifications.playbackStarting)
-            play(completion: completion)
+            play(completion: completion, failure: failure)
 
             checkIfStreamBufferRequired(episode: episode, effects: effects)
         } else if episodeIsChanging {
             NotificationCenter.postOnMainThread(notification: Constants.Notifications.upNextQueueChanged)
+        }
+    }
+
+    @MainActor
+    func loadAndPlay(episode: BaseEpisode, overrideUpNext: Bool) async -> Bool {
+        await withCheckedContinuation { continuation in
+            load(
+                episode: episode,
+                autoPlay: true,
+                overrideUpNext: overrideUpNext,
+                completion: { continuation.resume(returning: true) },
+                failure: { continuation.resume(returning: false) }
+            )
         }
     }
 

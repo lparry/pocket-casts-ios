@@ -3319,14 +3319,23 @@
 /* Siri shortcut invocation phrase for playing the specified podcast. '%1$@' is a placeholder for the name of the podcast */
 "siri_shortcut_play_podcast_phrase" = "Play %1$@";
 
+/* Description for the App Intent that plays a suggested episode. */
+"siri_shortcut_play_suggested_description" = "Plays a suggested episode in Pocket Casts.";
+
 /* Siri shortcut suggested title for playing a suggested podcast */
 "siri_shortcut_play_suggested_podcast_suggested_title" = "Surprise Me!";
 
 /* Siri shortcut title for playing a suggested podcast */
 "siri_shortcut_play_suggested_podcast_title" = "Playing a suggested episode";
 
+/* Title of the Play Suggested App Intent shown in the Shortcuts app */
+"siri_shortcut_play_suggested_intent_title" = "Play a Suggested Episode";
+
 /* Siri shortcut phrase title for playing a suggested podcast */
 "siri_shortcut_play_suggested_podcast_phrase" = "Play a suggested episode";
+
+/* Error shown when no suggested episode can be played. */
+"siri_shortcut_play_suggested_unavailable_error" = "A suggested episode isn’t available right now.";
 
 /* Description for the App Intent that plays the next episode in Up Next. */
 "siri_shortcut_play_up_next_description" = "Plays the first episode in the Pocket Casts Up Next queue.";

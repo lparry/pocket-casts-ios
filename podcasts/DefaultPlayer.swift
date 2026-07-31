@@ -212,7 +212,12 @@ class DefaultPlayer: PlaybackProtocol, Hashable {
         return 0
     }
 
-    func play(completion: (() -> Void)? = nil) {
+    func play(completion: (() -> Void)?, failure: (() -> Void)?) {
+        guard let player else {
+            failure?()
+            return
+        }
+
         startBackgroundTask()
 
         shouldKeepPlaying = true
@@ -220,7 +225,7 @@ class DefaultPlayer: PlaybackProtocol, Hashable {
         performSetPlaybackRate()
         jumpToStartingPosition()
 
-        player?.volume = 1
+        player.volume = 1
 
         completion?()
     }

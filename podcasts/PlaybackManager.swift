@@ -283,8 +283,11 @@ class PlaybackManager: ServerPlaybackDelegate {
         })
     }
 
-    func play(completion: (() -> Void)? = nil, userInitiated: Bool = true) {
-        guard let currEpisode = currentEpisode else { return }
+    func play(completion: (() -> Void)? = nil, failure: (() -> Void)? = nil, userInitiated: Bool = true) {
+        guard let currEpisode = currentEpisode else {
+            failure?()
+            return
+        }
 
         FileLog.shared.addMessage("PlaybackManager Play \(currEpisode.title ?? "unknown episode") userInitiated: \(userInitiated)")
 
@@ -318,12 +321,43 @@ class PlaybackManager: ServerPlaybackDelegate {
                 if shouldReportSourceResolved {
                     self.hasReportedSourceResolved.value = false
                 }
+                failure?()
                 return
             }
 
-            self.player?.play {
-                completion?()
+            guard let player = self.player else {
+                self.aboutToPlay.value = false
+                if shouldReportSourceResolved {
+                    self.hasReportedSourceResolved.value = false
+                }
+                failure?()
+                return
             }
+
+            let playbackFailed: () -> Void = {
+                Task { @MainActor in
+                    self.aboutToPlay.value = false
+                    if shouldReportSourceResolved {
+                        self.hasReportedSourceResolved.value = false
+                    }
+                    failure?()
+                }
+            }
+
+            #if !os(watchOS) && !os(tvOS)
+            if let effectsPlayer = player as? EffectsPlayer {
+                effectsPlayer.play(
+                    completion: completion,
+                    failure: playbackFailed,
+                    fallbackCompletion: completion,
+                    fallbackFailure: failure
+                )
+            } else {
+                player.play(completion: completion, failure: playbackFailed)
+            }
+            #else
+            player.play(completion: completion, failure: playbackFailed)
+            #endif
             self.startUpdateTimer()
             self.updateCommandCenterSkipTimes(addTarget: false)
             self.updateExtraActions()
@@ -1317,7 +1351,12 @@ class PlaybackManager: ServerPlaybackDelegate {
 
     private(set) var activeError: PlaybackError?
 
-    func playbackDidFail(error: PlaybackError, fallbackToDefaultPlayer: Bool = false) {
+    func playbackDidFail(
+        error: PlaybackError,
+        fallbackToDefaultPlayer: Bool = false,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
         FileLog.shared.addMessage("[PlaybackManager] Playback did fail with error: \(error.logMessage ?? "No error detail provided")")
 
         AnalyticsPlaybackHelper.shared.playbackFailed(episode: currentEpisode, error: error.logMessage ?? "Unknown", hlsErrorDetail: error.analyticsDetail, player: player)
@@ -1328,12 +1367,24 @@ class PlaybackManager: ServerPlaybackDelegate {
 
             fallbackToPlayer = DefaultPlayer.self
 
-            load(episode: episode, autoPlay: true, overrideUpNext: false) { [weak self] in
-                self?.fallbackToPlayer = nil
-            }
+            load(
+                episode: episode,
+                autoPlay: true,
+                overrideUpNext: false,
+                completion: { [weak self] in
+                    self?.fallbackToPlayer = nil
+                    completion?()
+                },
+                failure: { [weak self] in
+                    self?.fallbackToPlayer = nil
+                    failure?()
+                }
+            )
             return
         }
         #endif
+
+        defer { failure?() }
 
         guard let episode = currentEpisode else {
             FileLog.shared.addMessage("[PlaybackManager] Failed to fetch current episode. Queue will be cleared.")

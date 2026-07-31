@@ -38,7 +38,12 @@ class GoogleCastPlayer: PlaybackProtocol {
         duration - currentTime
     }
 
-    func play(completion: (() -> Void)?) {
+    func play(completion: (() -> Void)?, failure: (() -> Void)?) {
+        guard castManager.connectedOrConnectingToDevice() else {
+            failure?()
+            return
+        }
+
         shouldKeepPlaying = true
         castManager.play()
         completion?()

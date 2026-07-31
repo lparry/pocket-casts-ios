@@ -48,7 +48,7 @@ final class FixedSiriShortcutIntentTests: XCTestCase {
 
     @MainActor
     func testExtendSleepTimerFailsWhenThereIsNoActiveTimer() async {
-        let performer = RecordingFixedSiriShortcutActionPerformer(actionSucceeded: false)
+        let performer = RecordingFixedSiriShortcutActionPerformer(result: .unavailable)
 
         do {
             try await ExtendSleepTimerIntent().perform(using: performer)
@@ -58,19 +58,140 @@ final class FixedSiriShortcutIntentTests: XCTestCase {
         }
         XCTAssertEqual(performer.performedActions, [.extendSleepTimer(minutes: 5)])
     }
+
+    @MainActor
+    func testResumePlaybackPerformsResumeAction() async throws {
+        let performer = RecordingFixedSiriShortcutActionPerformer()
+
+        try await ResumePlaybackIntent().perform(using: performer)
+
+        XCTAssertEqual(performer.performedActions, [.resumePlayback])
+    }
+
+    @MainActor
+    func testResumePlaybackFailsWhenThereIsNoEpisodeToResume() async {
+        let performer = RecordingFixedSiriShortcutActionPerformer(result: .unavailable)
+
+        do {
+            try await ResumePlaybackIntent().perform(using: performer)
+            XCTFail("Expected resume playback to fail")
+        } catch {
+            XCTAssertEqual(error as? ResumePlaybackIntentError, .noEpisode)
+        }
+        XCTAssertEqual(performer.performedActions, [.resumePlayback])
+    }
+
+    @MainActor
+    func testResumePlaybackReportsPlaybackFailureSeparatelyFromMissingContent() async {
+        let performer = RecordingFixedSiriShortcutActionPerformer(result: .playbackFailed)
+
+        do {
+            try await ResumePlaybackIntent().perform(using: performer)
+            XCTFail("Expected resume playback to report playback failure")
+        } catch {
+            XCTAssertEqual(error as? ResumePlaybackIntentError, .playbackFailed)
+        }
+        XCTAssertEqual(performer.performedActions, [.resumePlayback])
+    }
+
+    @MainActor
+    func testResumePlaybackWaitsForPlaybackToStart() async {
+        let playbackStarter = RecordingFixedSiriShortcutPlaybackStarter(playbackStarted: true)
+
+        let started = await SiriShortcutsManager.shared.resumePlayback(using: playbackStarter)
+
+        XCTAssertEqual(started, .success)
+        XCTAssertEqual(playbackStarter.startPlaybackCallCount, 1)
+    }
+
+    @MainActor
+    func testResumePlaybackReportsPlaybackStartupFailure() async {
+        let playbackStarter = RecordingFixedSiriShortcutPlaybackStarter(playbackStarted: false)
+
+        let started = await SiriShortcutsManager.shared.resumePlayback(using: playbackStarter)
+
+        XCTAssertEqual(started, .playbackFailed)
+        XCTAssertEqual(playbackStarter.startPlaybackCallCount, 1)
+    }
+
+    @MainActor
+    func testResumePlaybackDoesNotStartWithoutACurrentEpisode() async {
+        let playbackStarter = RecordingFixedSiriShortcutPlaybackStarter(hasCurrentEpisode: false)
+
+        let started = await SiriShortcutsManager.shared.resumePlayback(using: playbackStarter)
+
+        XCTAssertEqual(started, .unavailable)
+        XCTAssertEqual(playbackStarter.startPlaybackCallCount, 0)
+    }
+
+    @MainActor
+    func testPlayEpisodeReturnsSuccessAfterPlaybackStarts() async throws {
+        let intent = PlayEpisodeIntent(episodeUuid: "episode-uuid")
+        var playedEpisodeUUID: String?
+
+        try await intent.perform { episodeUUID in
+            playedEpisodeUUID = episodeUUID
+            return true
+        }
+
+        XCTAssertEqual(playedEpisodeUUID, "episode-uuid")
+    }
+
+    @MainActor
+    func testPlayEpisodeReportsPlaybackFailure() async {
+        let intent = PlayEpisodeIntent(episodeUuid: "episode-uuid")
+
+        do {
+            try await intent.perform { _ in false }
+            XCTFail("Expected Play Episode to report playback failure")
+        } catch {
+            XCTAssertEqual(error as? PlayEpisodeIntentError, .playbackFailed)
+        }
+    }
+
+    func testEffectsPlayerWithoutALoadedEpisodeCompletesWithFailure() async {
+        let player = EffectsPlayer()
+        let failure = expectation(description: "Playback failure is reported")
+        let completion = expectation(description: "Playback does not report success")
+        completion.isInverted = true
+
+        player.play(
+            completion: { completion.fulfill() },
+            failure: { failure.fulfill() }
+        )
+
+        await fulfillment(of: [failure, completion], timeout: 1)
+    }
 }
 
 @MainActor
 private final class RecordingFixedSiriShortcutActionPerformer: FixedSiriShortcutActionPerforming {
     private(set) var performedActions: [FixedSiriShortcutAction] = []
-    private let actionSucceeded: Bool
+    private let result: FixedSiriShortcutActionResult
 
-    init(actionSucceeded: Bool = true) {
-        self.actionSucceeded = actionSucceeded
+    init(result: FixedSiriShortcutActionResult = .success) {
+        self.result = result
     }
 
-    func perform(_ action: FixedSiriShortcutAction) async -> Bool {
+    func perform(_ action: FixedSiriShortcutAction) async -> FixedSiriShortcutActionResult {
         performedActions.append(action)
-        return actionSucceeded
+        return result
+    }
+}
+
+@MainActor
+private final class RecordingFixedSiriShortcutPlaybackStarter: FixedSiriShortcutPlaybackStarting {
+    let hasCurrentEpisode: Bool
+    private let playbackStarted: Bool
+    private(set) var startPlaybackCallCount = 0
+
+    init(hasCurrentEpisode: Bool = true, playbackStarted: Bool = false) {
+        self.hasCurrentEpisode = hasCurrentEpisode
+        self.playbackStarted = playbackStarted
+    }
+
+    func startPlayback() async -> FixedSiriShortcutActionResult {
+        startPlaybackCallCount += 1
+        return playbackStarted ? .success : .playbackFailed
     }
 }

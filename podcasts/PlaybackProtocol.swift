@@ -6,7 +6,7 @@ import PocketCastsDataModel
     var isPlaying: Bool { get }
     var isBuffering: Bool { get }
     var futureBufferAvailable: TimeInterval { get }
-    func play(completion: (() -> Void)?)
+    func play(completion: (() -> Void)?, failure: (() -> Void)?)
     func pause()
     var playbackRate: Double { get }
     func setPlaybackRate(_ rate: Double)
@@ -33,4 +33,10 @@ import PocketCastsDataModel
     func setVolume(_ volume: Float)
 
     var currentAudioLevel: Float { get }
+}
+
+extension PlaybackProtocol {
+    func play(completion: (() -> Void)? = nil) {
+        play(completion: completion, failure: nil)
+    }
 }

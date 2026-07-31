@@ -3331,8 +3331,17 @@
 /* Siri shortcut title and phrase for having siri skip to the previous chapter of a podcast */
 "siri_shortcut_previous_chapter" = "Previous chapter";
 
+/* Description for the App Intent that resumes playback. */
+"siri_shortcut_resume_playback_description" = "Resumes playback in Pocket Casts.";
+
+/* Error shown when Resume Playback runs without a current episode. */
+"siri_shortcut_resume_playback_no_episode_error" = "There’s no episode to resume.";
+
 /* Siri shortcut title for resuming the current episode */
 "siri_shortcut_resume_title" = "Resuming Current Episode";
+
+/* Title of the Resume App Intent shown in the Shortcuts app */
+"siri_shortcut_resume_intent_title" = "Resume Current Episode";
 
 /* Siri shortcut invocation phrase for resuming the current episode */
 "siri_shortcut_resume_phrase" = "Resume";

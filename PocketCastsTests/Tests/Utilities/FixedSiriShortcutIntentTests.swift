@@ -387,6 +387,48 @@ final class FixedSiriShortcutIntentTests: XCTestCase {
         XCTAssertEqual(suggestedEpisodePlayer.startedEpisodeUUIDs, ["episode-uuid", "episode-uuid"])
         XCTAssertEqual(fetchedPodcastUUIDs, ["podcast-uuid"])
     }
+
+    @MainActor
+    func testNextChapterPerformsNextChapterAction() async throws {
+        let performer = RecordingFixedSiriShortcutActionPerformer()
+
+        try await NextChapterIntent().perform(using: performer)
+
+        XCTAssertEqual(performer.performedActions, [.nextChapter])
+    }
+
+    @MainActor
+    func testNextChapterReportsUnavailableAction() async {
+        let performer = RecordingFixedSiriShortcutActionPerformer(result: .unavailable)
+
+        do {
+            try await NextChapterIntent().perform(using: performer)
+            XCTFail("Expected Next Chapter to report an unavailable action")
+        } catch {
+            XCTAssertEqual(error as? NextChapterIntentError, .unavailable)
+        }
+        XCTAssertEqual(performer.performedActions, [.nextChapter])
+    }
+
+    @MainActor
+    func testNextChapterWaitsForSeekAndPlayback() async {
+        let chapterPlayer = RecordingFixedSiriShortcutNextChapterPlayer(playbackStarted: true)
+
+        let started = await SiriShortcutsManager.shared.skipToNextChapter(using: chapterPlayer)
+
+        XCTAssertEqual(started, .success)
+        XCTAssertEqual(chapterPlayer.startNextChapterCallCount, 1)
+    }
+
+    @MainActor
+    func testNextChapterReportsSeekOrPlaybackFailure() async {
+        let chapterPlayer = RecordingFixedSiriShortcutNextChapterPlayer(playbackStarted: false)
+
+        let started = await SiriShortcutsManager.shared.skipToNextChapter(using: chapterPlayer)
+
+        XCTAssertEqual(started, .unavailable)
+        XCTAssertEqual(chapterPlayer.startNextChapterCallCount, 1)
+    }
 }
 
 @MainActor
@@ -466,5 +508,20 @@ private final class RecordingFixedSiriShortcutSuggestedEpisodePlayer: FixedSiriS
     func startSuggestedEpisode(uuid: String) async -> FixedSiriShortcutSuggestedEpisodePlaybackResult {
         startedEpisodeUUIDs.append(uuid)
         return results.isEmpty ? .notFound : results.removeFirst()
+    }
+}
+
+@MainActor
+private final class RecordingFixedSiriShortcutNextChapterPlayer: FixedSiriShortcutNextChapterPlaying {
+    private let playbackStarted: Bool
+    private(set) var startNextChapterCallCount = 0
+
+    init(playbackStarted: Bool) {
+        self.playbackStarted = playbackStarted
+    }
+
+    func startNextChapter() async -> FixedSiriShortcutActionResult {
+        startNextChapterCallCount += 1
+        return playbackStarted ? .success : .unavailable
     }
 }

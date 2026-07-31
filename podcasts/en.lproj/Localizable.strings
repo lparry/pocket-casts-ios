@@ -3289,6 +3289,12 @@
 /* Siri shortcut title and phrase for having siri skip to the next chapter of a podcast */
 "siri_shortcut_next_chapter" = "Next chapter";
 
+/* Description for the App Intent that skips to the next chapter. */
+"siri_shortcut_next_chapter_description" = "Skips to the next chapter in Pocket Casts.";
+
+/* Error shown when the Next Chapter App Intent cannot skip to another chapter. */
+"siri_shortcut_next_chapter_unavailable_error" = "Unable to skip to the next chapter.";
+
 /* Siri shortcut invocation phrase for opening a specified filter. '%1$@' is the placeholder for the specified filter. */
 "siri_shortcut_open_filter_phrase" = "Open %1$@";
 

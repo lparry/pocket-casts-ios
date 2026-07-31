@@ -64,7 +64,12 @@ class GoogleCastPlayer: PlaybackProtocol {
         // we don't support this currently
     }
 
-    func seekTo(_ time: TimeInterval, completion: (() -> Void)?) {
+    func seekTo(_ time: TimeInterval, completion: (() -> Void)?, failure: (() -> Void)?) {
+        guard castManager.canSeekToTime() else {
+            failure?()
+            return
+        }
+
         castManager.seekToTime(time)
 
         completion?()

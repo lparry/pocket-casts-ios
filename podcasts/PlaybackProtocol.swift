@@ -11,7 +11,7 @@ import PocketCastsDataModel
     var playbackRate: Double { get }
     func setPlaybackRate(_ rate: Double)
 
-    func seekTo(_ time: TimeInterval, completion: (() -> Void)?)
+    func seekTo(_ time: TimeInterval, completion: (() -> Void)?, failure: (() -> Void)?)
     var currentTime: TimeInterval { get }
     var duration: TimeInterval { get }
 
@@ -34,9 +34,12 @@ import PocketCastsDataModel
 
     var currentAudioLevel: Float { get }
 }
-
 extension PlaybackProtocol {
     func play(completion: (() -> Void)? = nil) {
         play(completion: completion, failure: nil)
+    }
+
+    func seekTo(_ time: TimeInterval, completion: (() -> Void)?) {
+        seekTo(time, completion: completion, failure: nil)
     }
 }

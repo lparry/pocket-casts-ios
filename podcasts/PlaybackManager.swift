@@ -503,13 +503,17 @@ class PlaybackManager: ServerPlaybackDelegate {
         seekTo(time: ceil(previousChapter.startTime.seconds), startPlaybackAfterSeek: startPlaybackAfterSkip)
     }
 
-    func skipToNextChapter(startPlaybackAfterSkip: Bool = false) {
+    func skipToNextChapter(
+        startPlaybackAfterSkip: Bool = false,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
         guard let nextChapter = chapterManager.nextVisiblePlayableChapter() else {
             // If there are no more chapters to play, we skip to the end of the last chapter
             // We do that because for some episodes the last chapter might not necessarily
             // be the end of the episode. So we don't make this assumption here and respect
             // whatever the producer set.
-            skipToEndOfLastChapter()
+            skipToEndOfLastChapter(completion: completion, failure: failure)
             return
         }
 
@@ -517,7 +521,12 @@ class PlaybackManager: ServerPlaybackDelegate {
             trackChapterSkipped()
         }
 
-        seekTo(time: ceil(nextChapter.startTime.seconds), startPlaybackAfterSeek: startPlaybackAfterSkip)
+        seekTo(
+            time: ceil(nextChapter.startTime.seconds),
+            startPlaybackAfterSeek: startPlaybackAfterSkip,
+            completion: completion,
+            failure: failure
+        )
     }
 
     func skipToChapter(_ chapter: ChapterInfo, startPlaybackAfterSkip: Bool = false) {
@@ -545,10 +554,13 @@ class PlaybackManager: ServerPlaybackDelegate {
         }
     }
 
-    func skipToEndOfLastChapter() {
-        if let lastChapter = chapterManager.lastChapter {
-            seekTo(time: ceil(lastChapter.startTime.seconds) + lastChapter.duration)
+    func skipToEndOfLastChapter(completion: (() -> Void)? = nil, failure: (() -> Void)? = nil) {
+        guard let lastChapter = chapterManager.lastChapter else {
+            failure?()
+            return
         }
+
+        seekTo(time: ceil(lastChapter.startTime.seconds) + lastChapter.duration, completion: completion, failure: failure)
     }
 
     func chapterCount(onlyPlayable: Bool = false) -> Int {
@@ -615,8 +627,21 @@ class PlaybackManager: ServerPlaybackDelegate {
         seekingTo != PlaybackManager.notSeeking
     }
 
-    func seekTo(time: TimeInterval, startPlaybackAfterSeek: Bool = false, seekHint: SeekHint? = nil) {
-        seekTo(time: time, syncChanges: SyncManager.isUserLoggedIn(), startPlaybackAfterSeek: startPlaybackAfterSeek, seekHint: seekHint)
+    func seekTo(
+        time: TimeInterval,
+        startPlaybackAfterSeek: Bool = false,
+        seekHint: SeekHint? = nil,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
+        seekTo(
+            time: time,
+            syncChanges: SyncManager.isUserLoggedIn(),
+            startPlaybackAfterSeek: startPlaybackAfterSeek,
+            seekHint: seekHint,
+            completion: completion,
+            failure: failure
+        )
     }
 
     func seekToFromSync(time: TimeInterval, syncChanges: Bool, startPlaybackAfterSeek: Bool) {
@@ -628,11 +653,22 @@ class PlaybackManager: ServerPlaybackDelegate {
         case back
     }
 
-    func seekTo(time: TimeInterval, syncChanges: Bool, startPlaybackAfterSeek: Bool = false, seekHint: SeekHint? = nil) {
-        guard let playingEpisode = currentEpisode else { return } // nothing to actually seek
+    func seekTo(
+        time: TimeInterval,
+        syncChanges: Bool,
+        startPlaybackAfterSeek: Bool = false,
+        seekHint: SeekHint? = nil,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
+        guard let playingEpisode = currentEpisode else {
+            failure?()
+            return
+        }
 
         if seekHint == .back, !isValidSeek(time: time) {
             FileLog.shared.addMessage("aborting seek because it's moving forward from \(previousSeekTime ?? 0) to \(time)")
+            failure?()
             return
         }
 
@@ -647,7 +683,10 @@ class PlaybackManager: ServerPlaybackDelegate {
 
         if let player, player.isReadyToPlay {
             player.seekTo(time, completion: { [weak self] () in
-                guard let strongSelf = self else { return }
+                guard let strongSelf = self else {
+                    failure?()
+                    return
+                }
 
                 strongSelf.seekingTo = PlaybackManager.notSeeking
 
@@ -657,12 +696,15 @@ class PlaybackManager: ServerPlaybackDelegate {
                 strongSelf.updateNowPlayingInfo()
 
                 if startPlaybackAfterSeek, !strongSelf.isPlaying {
-                    strongSelf.play()
+                    strongSelf.play(completion: completion, failure: failure)
+                } else {
+                    completion?()
                 }
-            })
+            }, failure: failure)
         } else {
             // the player isn't currently initialised, so just set this time directly on the episode, as long as it's not past the duration
-            if time >= 0, time <= playingEpisode.duration, time != playingEpisode.playedUpTo {
+            let isValidTime = time >= 0 && time <= playingEpisode.duration
+            if isValidTime, time != playingEpisode.playedUpTo {
                 DataManager.shared.saveEpisode(playedUpTo: time, episode: playingEpisode, updateSyncFlag: syncChanges)
 
                 seekingTo = PlaybackManager.notSeeking
@@ -675,7 +717,11 @@ class PlaybackManager: ServerPlaybackDelegate {
             }
 
             if startPlaybackAfterSeek, !isPlaying {
-                play(userInitiated: false)
+                play(completion: completion, failure: failure, userInitiated: false)
+            } else if isValidTime {
+                completion?()
+            } else {
+                failure?()
             }
         }
 

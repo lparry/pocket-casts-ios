@@ -224,6 +224,9 @@ public enum FeatureFlag: String, CaseIterable {
     /// The promo runs for 8.19, 8.20 and 8.21 only. Remove this flag and `SmartBookmarksPromo` when 8.22 is cut.
     case smartBookmarksPromo
 
+    /// Automatically start a sleep timer when playback starts during the hours chosen in settings
+    case sleepTimerTimeOfDay
+
     /// Tell the server that no podcast wants new episode pushes while the "New Episodes"
     /// notification group is off, instead of relying on the named settings sync
     case newEpisodeNotificationsPushOptOut
@@ -447,6 +450,8 @@ public enum FeatureFlag: String, CaseIterable {
             true
         case .smartBookmarksPromo:
             true
+        case .sleepTimerTimeOfDay:
+            false
         case .newEpisodeNotificationsPushOptOut:
             true
         case .whatsNewFeed:

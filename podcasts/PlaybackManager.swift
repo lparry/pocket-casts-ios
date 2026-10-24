@@ -287,6 +287,8 @@ class PlaybackManager: ServerPlaybackDelegate {
         guard let currEpisode = currentEpisode else { return }
 
         FileLog.shared.addMessage("PlaybackManager Play \(currEpisode.title ?? "unknown episode") userInitiated: \(userInitiated)")
+        // The sleep timer faded out before it paused, so go back to where the fade started rather than miss what was said
+        if let resumeFrom = SleepTimerFadeOutRewind.shared.positionToResumeFrom(episodeUuid: currEpisode.uuid, position: currentTime) { seekTo(time: resumeFrom) }
 
         if userInitiated {
             analyticsPlaybackHelper.play()
@@ -1802,11 +1804,13 @@ class PlaybackManager: ServerPlaybackDelegate {
         if sleepTimeRemaining >= 0 {
             if sleepTimeRemaining == sleepTimerManager.sleepTimerFadeDuration {
                 sleepTimerManager.performFadeOut(player: player)
+                SleepTimerFadeOutRewind.shared.fadeStarted(episodeUuid: currentEpisode?.uuid, at: currentTime)
             }
 
             sleepTimeRemaining -= updateTimerInterval
 
             if sleepTimeRemaining < 0 {
+                SleepTimerFadeOutRewind.shared.paused(episodeUuid: currentEpisode?.uuid, at: currentTime)
                 pauseAndRecordSleepTimerFinished()
             }
         }

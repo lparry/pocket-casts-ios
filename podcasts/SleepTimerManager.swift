@@ -7,6 +7,7 @@ protocol SleepTimerPlayback {
     var isSleepTimerActive: Bool { get }
     func setSleepTimerInterval(_ stopIn: TimeInterval, automatic: Bool)
     func setSleepTimerEpisodeCount(_ count: Int)
+    func cancelSleepTimer(userInitiated: Bool)
 }
 
 class SleepTimerManager {
@@ -17,6 +18,9 @@ class SleepTimerManager {
     private let playback: () -> SleepTimerPlayback
     private let now: () -> Date
     private let calendar: () -> Calendar
+
+    /// When playback was paused with a sleep timer still running, so a long pause can reset it
+    private var pausedWithTimerAt: Date?
 
     private lazy var tonePlayer: AVAudioPlayer? = {
         guard let url = Bundle.main.url(forResource: "sleep-timer-restarted-sound", withExtension: "mp3") else {
@@ -84,7 +88,31 @@ class SleepTimerManager {
         }
     }
 
+    /// Call when playback pauses
+    func recordPause() {
+        pausedWithTimerAt = playback().isSleepTimerActive ? now() : nil
+    }
+
+    /// A timer left running through a long pause is out of date by the time playback starts again. With a time of day
+    /// timer, it starts again from the beginning inside the chosen hours, and stops outside them.
+    private func resetTimerAfterLongPause() {
+        defer { pausedWithTimerAt = nil }
+        guard let pausedAt = pausedWithTimerAt, preferences.mode == .timeWindow, playback().isSleepTimerActive,
+              now().timeIntervalSince(pausedAt) > restartSleepTimerIfPlayingAgainWithin else { return }
+
+        playback().cancelSleepTimer(userInitiated: false)
+        let currentDate = now()
+        guard preferences.timeWindow.contains(currentDate, calendar: calendar()) else {
+            FileLog.shared.addMessage("Sleep Timer: stopped after a long pause outside the chosen hours")
+            return
+        }
+
+        FileLog.shared.addMessage("Sleep Timer: starting again after a long pause")
+        activate(setting: preferences.lastSetting ?? preferences.automaticTimer, mode: .timeWindow)
+    }
+
     func restartSleepTimerIfNeeded(episodeUuid: String? = nil) {
+        resetTimerAfterLongPause()
         guard !playback().isSleepTimerActive else { return }
 
         let currentDate = now()

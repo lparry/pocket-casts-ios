@@ -369,6 +369,7 @@ class PlaybackManager: ServerPlaybackDelegate, SleepTimerPlayback {
         catchUpHelper.playbackDidPause(of: episode)
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.playbackPaused)
         cancelUpdateTimer()
+        sleepTimerManager.recordPause()
         syncSleepTimerLiveActivity(isPaused: true)
         deactivateAudioSession()
 

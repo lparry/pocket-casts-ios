@@ -78,6 +78,66 @@ final class SleepTimerManagerTests: XCTestCase {
         XCTAssertTrue(playback.active)
     }
 
+    func testLongPauseInsideWindowStartsTimerAgainFromTheBeginning() {
+        playback.active = true
+        manager.recordPause()
+        currentDate = date(hour: 23, minute: 6)
+
+        manager.restartSleepTimerIfNeeded()
+
+        XCTAssertEqual(playback.cancellations, [false])
+        XCTAssertEqual(playback.startedDurations, [5.minutes])
+        XCTAssertTrue(playback.active)
+    }
+
+    func testLongPauseOutsideWindowStopsTimer() {
+        currentDate = date(hour: 6, minute: 58)
+        playback.active = true
+        manager.recordPause()
+        currentDate = date(hour: 7, minute: 5)
+
+        manager.restartSleepTimerIfNeeded()
+
+        XCTAssertEqual(playback.cancellations, [false])
+        XCTAssertTrue(playback.startedDurations.isEmpty)
+        XCTAssertFalse(playback.active)
+        // Stopping it isn't the listener cancelling, so the next window still starts a timer
+        XCTAssertNil(preferences.automaticTimerHeldUntil)
+    }
+
+    func testShortPauseLeavesTimerRunning() {
+        playback.active = true
+        manager.recordPause()
+        currentDate = date(hour: 23, minute: 5)
+
+        manager.restartSleepTimerIfNeeded()
+
+        XCTAssertTrue(playback.cancellations.isEmpty)
+        XCTAssertTrue(playback.startedDurations.isEmpty)
+    }
+
+    func testLongPauseLeavesTimerRunningWithoutTimeOfDay() {
+        preferences.mode = .afterTimerEnds
+        playback.active = true
+        manager.recordPause()
+        currentDate = date(hour: 23, minute: 30)
+
+        manager.restartSleepTimerIfNeeded()
+
+        XCTAssertTrue(playback.cancellations.isEmpty)
+        XCTAssertTrue(playback.startedDurations.isEmpty)
+    }
+
+    func testPauseWithoutTimerDoesNothingLater() {
+        manager.recordPause()
+        playback.active = true
+        currentDate = date(hour: 23, minute: 30)
+
+        manager.restartSleepTimerIfNeeded()
+
+        XCTAssertTrue(playback.cancellations.isEmpty)
+    }
+
     func testRepeatedPlaybackStartsDoNotExtendTimer() {
         manager.restartSleepTimerIfNeeded()
         manager.restartSleepTimerIfNeeded()
@@ -419,8 +479,14 @@ final class SleepTimerManagerTests: XCTestCase {
         var startedDurations: [TimeInterval] = []
         var startedEpisodeCounts: [Int] = []
         var automaticStarts: [Bool] = []
+        var cancellations: [Bool] = []
 
         var isSleepTimerActive: Bool { active }
+
+        func cancelSleepTimer(userInitiated: Bool) {
+            cancellations.append(userInitiated)
+            active = false
+        }
 
         func setSleepTimerInterval(_ stopIn: TimeInterval, automatic: Bool) {
             startedDurations.append(stopIn)

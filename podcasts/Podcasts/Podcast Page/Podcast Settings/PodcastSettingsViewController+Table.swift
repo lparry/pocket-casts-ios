@@ -48,7 +48,8 @@ extension PodcastSettingsViewController: UITableViewDataSource, UITableViewDeleg
             cell.setImage(imageName: "download")
             cell.cellSwitch.isOn = podcast.autoDownloadOn() && Settings.autoDownloadEnabled()
 
-            cell.cellSwitch.removeTarget(self, action: #selector(autoDownloadChanged(_:)), for: UIControl.Event.valueChanged)
+            // Reused cells keep the targets of the row they were last, so clear them all
+            cell.cellSwitch.removeTarget(nil, action: nil, for: .allEvents)
             cell.cellSwitch.addTarget(self, action: #selector(autoDownloadChanged(_:)), for: UIControl.Event.valueChanged)
 
             return cell
@@ -59,7 +60,7 @@ extension PodcastSettingsViewController: UITableViewDataSource, UITableViewDeleg
             cell.setImage(imageName: "settings_notifications")
             cell.cellSwitch.isOn = podcast.pushEnabled && NotificationsHelper.shared.pushEnabled()
 
-            cell.cellSwitch.removeTarget(self, action: #selector(notificationChanged(_:)), for: UIControl.Event.valueChanged)
+            cell.cellSwitch.removeTarget(nil, action: nil, for: .allEvents)
             cell.cellSwitch.addTarget(self, action: #selector(notificationChanged(_:)), for: UIControl.Event.valueChanged)
 
             return cell
@@ -70,7 +71,7 @@ extension PodcastSettingsViewController: UITableViewDataSource, UITableViewDeleg
             cell.setImage(imageName: "upnext")
             cell.cellSwitch.isOn = podcast.autoAddToUpNextOn()
 
-            cell.cellSwitch.removeTarget(self, action: #selector(addToUpNextChanged(_:)), for: UIControl.Event.valueChanged)
+            cell.cellSwitch.removeTarget(nil, action: nil, for: .allEvents)
             cell.cellSwitch.addTarget(self, action: #selector(addToUpNextChanged(_:)), for: UIControl.Event.valueChanged)
 
             return cell
@@ -151,6 +152,8 @@ extension PodcastSettingsViewController: UITableViewDataSource, UITableViewDeleg
             }
 
             return cell
+        case .transcribeEpisodes, .findAds:
+            return adZappingCell(for: row, at: indexPath)
         case .autoArchive:
             let cell = tableView.dequeueReusableCell(withIdentifier: PodcastSettingsViewController.disclosureCellId, for: indexPath) as! DisclosureCell
             cell.cellLabel.text = L10n.settingsAutoArchive
@@ -391,6 +394,10 @@ extension PodcastSettingsViewController: UITableViewDataSource, UITableViewDeleg
 
         if podcast.refreshAvailable {
             data.insert([.feedError], at: 0)
+        }
+
+        if let playbackSection = data.firstIndex(where: { $0.contains(.skipLast) }) {
+            data[playbackSection].append(contentsOf: [.transcribeEpisodes, .findAds])
         }
 
         if podcast.autoAddToUpNextOn() {

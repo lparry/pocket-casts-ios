@@ -291,6 +291,7 @@ extension PlayerContainerViewController {
         switch tab {
         case .showNotes, .chapters: 20
         case .bookmarks: 16
+        case .adZapping: nil
         case .nowPlaying, .transcript: nil
         }
     }

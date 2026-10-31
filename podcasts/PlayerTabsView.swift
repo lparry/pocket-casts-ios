@@ -9,6 +9,7 @@ protocol PlayerTabDelegate: AnyObject {
 enum PlayerTabs: Int {
     case nowPlaying
     case showNotes
+    case adZapping
     case chapters
     case bookmarks
     /// Only next to Now Playing in the large screen player (`FeatureFlag.largeScreenNowPlaying`)
@@ -20,6 +21,12 @@ enum PlayerTabs: Int {
             return L10n.nowPlaying
         case .showNotes:
             return L10n.playerShowNotesTitle
+        case .adZapping:
+#if APPCLIP
+            return ""
+#else
+            return L10n.adSkippingTitle
+#endif
         case .chapters:
             return L10n.chapters
         case .bookmarks:
@@ -60,6 +67,8 @@ class PlayerTabsView: UIScrollView {
                 break
             case .showNotes:
                 AnalyticsHelper.playerShowNotesOpened()
+            case .adZapping:
+                break
             case .chapters:
                 AnalyticsHelper.chaptersOpened()
                 trackChaptersShown()
@@ -313,6 +322,8 @@ private extension PlayerTabsView {
             tabName = "now_playing"
         case .showNotes:
             tabName = "show_notes"
+        case .adZapping:
+            tabName = "ad_zapping"
         case .chapters:
             tabName = "chapters"
         case .bookmarks:

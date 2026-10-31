@@ -20,6 +20,7 @@ class EpisodeDetailViewController: FakeNavViewController, UIDocumentInteractionC
     private lazy var bookmarksController: BookmarkEpisodeListController = {
         return BookmarkEpisodeListController(episode: episode, themeOverride: themeOverride)
     }()
+    lazy var adZappingController: UIViewController? = makeAdZappingController()
 
     @IBOutlet var podcastImage: PodcastImageView!
     @IBOutlet var episodeName: ThemeableLabel! {
@@ -272,6 +273,7 @@ class EpisodeDetailViewController: FakeNavViewController, UIDocumentInteractionC
         super.viewDidAppear(animated)
 
         bookmarksController.view.isHidden = false
+        adZappingController?.view.isHidden = false
 
         addCustomObserver(Constants.Notifications.playbackStarted, selector: #selector(playbackEventDidFire))
         addCustomObserver(Constants.Notifications.playbackPaused, selector: #selector(playbackEventDidFire))
@@ -608,7 +610,7 @@ class EpisodeDetailViewController: FakeNavViewController, UIDocumentInteractionC
     }
 
     private enum Tab: Int, AnalyticsDescribable {
-        case details, bookmarks
+        case details, bookmarks, adZapping
 
         // Allow comparing against a raw int to the enum
         static func == (lhs: Int, rhs: Self) -> Bool {
@@ -621,6 +623,8 @@ class EpisodeDetailViewController: FakeNavViewController, UIDocumentInteractionC
                 return "details"
             case .bookmarks:
                 return "bookmarks"
+            case .adZapping:
+                return "ad_zapping"
             }
         }
     }
@@ -666,6 +670,7 @@ private extension EpisodeDetailViewController {
 
         addChild(bookmarksController)
         bookmarksController.didMove(toParent: self)
+        addAdZappingPage(topPadding: EpisodeDetailConstants.topPadding)
 
         // Listen for changes to the items so we can hide the more button if needed
         bookmarksController.viewModel.$numberOfItems
@@ -699,7 +704,7 @@ private extension EpisodeDetailViewController {
         let viewModel = EpisodeTabsViewModel(tabs: [
             .init(title: L10n.episodeDetailsTitle),
             .init(title: L10n.bookmarks)
-        ])
+        ] + adZappingTabs)
 
         let controller = ThemedHostingController(rootView: EpisodeDetailTabView(viewModel: viewModel))
 
@@ -765,6 +770,8 @@ private extension EpisodeDetailViewController {
                                action: #selector(showBookmarksMore(_:)))
             }
 
+            break
+        case .adZapping:
             break
         }
 

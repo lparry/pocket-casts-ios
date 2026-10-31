@@ -90,6 +90,7 @@ class PlayerCell: ThemeableListCell {
     }
 
     private var episode: BaseEpisode?
+    private var adActivityIndicator: AdActivityIndicatorView?
 
     private var isBeingReordered = false {
         didSet {
@@ -108,6 +109,7 @@ class PlayerCell: ThemeableListCell {
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloaded, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloadStatusChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForStarredChange(_:)), name: Constants.Notifications.episodeStarredChanged, object: nil)
+        adActivityIndicator = AdActivityIndicatorView(beside: downloadedIndicator, spinner: downloadingIndicator) { [weak self] in self?.updateDownloadStatus() }
 
         accessories = [.reorder(displayed: .always)]
         layer.shadowOffset = .zero
@@ -140,6 +142,7 @@ class PlayerCell: ThemeableListCell {
 
     func populateFrom(episode: BaseEpisode) {
         self.episode = episode
+        adActivityIndicator?.episodeUuid = episode.uuid
 
         episodeTitle.text = episode.displayableTitle()
         if let episode = episode as? Episode {
@@ -209,6 +212,7 @@ class PlayerCell: ThemeableListCell {
     }
 
     func updateDownloadStatus() {
+        defer { adActivityIndicator?.update(isDownloaded: episode?.downloaded(pathFinder: DownloadManager.shared) == true) }
         guard let episode else {
             downloadingIndicator.isHidden = true
             downloadedIndicator.isHidden = true

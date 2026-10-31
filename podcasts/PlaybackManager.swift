@@ -397,6 +397,9 @@ class PlaybackManager: ServerPlaybackDelegate {
 
         let currPos = currentTime
         let backTime = max(currPos - amount, 0)
+#if !APPCLIP && !os(watchOS) && !os(tvOS)
+        AdZapPlayback.shared.skippedBack(from: currPos, to: backTime)
+#endif
         seekTo(time: backTime, seekHint: .back)
     }
 
@@ -406,6 +409,9 @@ class PlaybackManager: ServerPlaybackDelegate {
 
     private func skipForward(amount: TimeInterval) {
         analyticsPlaybackHelper.skipForward()
+#if !APPCLIP && !os(watchOS) && !os(tvOS)
+        if AdZapPlayback.shared.skipForwardToEndOfAdBreak() { return }
+#endif
 
         let forwardTime = min(currentTime + amount, duration)
         seekTo(time: forwardTime)
@@ -1203,6 +1209,9 @@ class PlaybackManager: ServerPlaybackDelegate {
         player?.setPlaybackRate(effects.playbackSpeed)
 
         updateAllNowPlayingData()
+#if !APPCLIP && !os(watchOS) && !os(tvOS)
+        AdZapPlayback.shared.playerReady()
+#endif
     }
 
     enum PlaybackError: Error {
@@ -1785,6 +1794,9 @@ class PlaybackManager: ServerPlaybackDelegate {
         }
 
         checkForChapterChange()
+#if !APPCLIP && !os(watchOS) && !os(tvOS)
+        AdZapPlayback.shared.progressTicked()
+#endif
         fireProgressNotification()
 
         if updateCount > updatesPerSave {

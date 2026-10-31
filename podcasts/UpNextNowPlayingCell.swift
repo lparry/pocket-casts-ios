@@ -79,8 +79,10 @@ class UpNextNowPlayingCell: ThemeableListCell {
 
     private var episode: BaseEpisode? = nil
     private var progressWidthReference: CGFloat = 0
+    private var adActivityIndicator: AdActivityIndicatorView?
 
     override func contentDidLoad() {
+        adActivityIndicator = AdActivityIndicatorView(beside: downloadedIndicator, spinner: downloadingIndicator) { [weak self] in self?.updateDownloadStatus() }
         style = .primaryUi02
 
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: UpNextNowPlayingCell, _) in
@@ -103,6 +105,7 @@ class UpNextNowPlayingCell: ThemeableListCell {
     }
 
     func populateFrom(episode: BaseEpisode) {
+        adActivityIndicator?.episodeUuid = episode.uuid
         self.episode = DataManager.shared.findBaseEpisode(uuid: episode.uuid) // this is a bit hacky, but we're likely to be passed the cached version here from the player, so reload it from the database to get the latest version with the correct download stats
 
         episodeTitle.text = episode.displayableTitle()
@@ -213,6 +216,7 @@ class UpNextNowPlayingCell: ThemeableListCell {
     }
 
     func updateDownloadStatus() {
+        defer { adActivityIndicator?.update(isDownloaded: episode?.downloaded(pathFinder: DownloadManager.shared) == true) }
         defer {
             setNeedsUpdateConstraints()
         }

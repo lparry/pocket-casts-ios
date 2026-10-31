@@ -1,3 +1,7 @@
+## Ad Zapping branch: read this first
+
+This branch adds Ad Zapping on top of trunk and is rebased onto trunk regularly, so it must stay cleanly separate from the rest of the app. Before changing anything for Ad Zapping, read and follow @docs/ad-zapping.md. In short: new code goes in `podcasts/Ad Skipping/`, trunk's files only get one-line hooks, and `scripts/check-ad-zapping.sh` must pass.
+
 ## Building and Testing
 
 When the `xcode` MCP server is available, prefer it for building, testing, running the app and more. Otherwise:

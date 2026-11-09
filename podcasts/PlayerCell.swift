@@ -143,6 +143,7 @@ class PlayerCell: ThemeableListCell {
     func populateFrom(episode: BaseEpisode) {
         self.episode = episode
         adActivityIndicator?.episodeUuid = episode.uuid
+        NameMentionStarView.show(on: podcastImage, for: episode)
 
         episodeTitle.text = episode.displayableTitle()
         if let episode = episode as? Episode {

@@ -117,6 +117,9 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
     /// How long each transcript made this session took, kept for the analysis made from it
     @MainActor
     private var transcriptionTimes: [String: TimeInterval] = [:]
+    /// Early scans of the first few minutes of the episodes being transcribed. See `EarlyAdScan`.
+    @MainActor
+    private var earlyScans: [String: Task<Void, Never>] = [:]
     /// Transcribing and the on-device model are both heavy, so they take turns
     @MainActor
     private let onDeviceWork = OnDeviceWorkGate()
@@ -824,7 +827,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
             return
         }
 
-        guard force || (currentAnalysis(for: episode) == nil && !hasKnownFailure(episode, classifiers: Self.classifiersKey(classifiers))) else { return }
+        guard force || (!EpisodeAdAnalysis.countsAsScanned(currentAnalysis(for: episode)) && !hasKnownFailure(episode, classifiers: Self.classifiersKey(classifiers))) else { return }
 
         retryableFailures.remove(episodeUuid)
         if isRequested {
@@ -892,7 +895,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
         let episodes = downloaded.filter { isTranscribing($0) }
         let episodesByUuid = Dictionary(episodes.map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first })
         let analyses = Dictionary(episodes.compactMap { episode in currentAnalysis(for: episode).map { (episode.uuid, $0) } }, uniquingKeysWith: { first, _ in first })
-        let skipped = Set(episodes.filter { analyses[$0.uuid].map { !$0.isDueRescan } ?? false || hasKnownFailure($0, classifiers: classifiersKey) }.map(\.uuid))
+        let skipped = Set(episodes.filter { analyses[$0.uuid].map { !$0.isDueRescan && !$0.isProvisional } ?? false || hasKnownFailure($0, classifiers: classifiersKey) }.map(\.uuid))
         let (nowPlaying, upNext) = currentUpNext()
         let ordered = Self.scanOrder(downloaded: episodes.map(\.uuid), upNext: Self.upNextOrder(nowPlaying: nowPlaying, upNext: upNext))
         let window = currentDetectionWindow()
@@ -1007,7 +1010,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
         Self.scanProgress(transcribes: isTranscribing(episode),
                           findsAds: isFindingAds(episode),
                           hasTranscript: transcriptStore.hasTranscript(for: episode.uuid, audioFileSize: Self.fileSize(of: episode)),
-                          hasAnalysis: currentAnalysis(for: episode) != nil)
+                          hasAnalysis: EpisodeAdAnalysis.countsAsScanned(currentAnalysis(for: episode)))
     }
 
     /// What an episode's scan is doing, for a row in Up Next to show
@@ -1150,6 +1153,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
 
     @MainActor
     func removeAnalysis(for episodeUuid: String) {
+        cancelEarlyScan(episodeUuid)
         store.remove(episodeUuid)
         forgetFileMatch(for: episodeUuid)
         statuses[episodeUuid] = nil
@@ -1383,6 +1387,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
     @MainActor
     private func cancelWork(except kept: Set<String> = []) {
         running.values.flatMap { $0 }.filter { !kept.contains($0.key) }.forEach { $0.value.cancel() }
+        earlyScans.filter { !kept.contains($0.key) }.forEach { $0.value.cancel() }
     }
 
     @MainActor
@@ -1419,8 +1424,13 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
 
         let audioDuration = Self.audioDuration(of: fileURL)
         let started = clock.now
+        let earlyScan = EarlyAdScanTrigger { [weak self] transcriptSoFar in
+            Task { @MainActor in
+                self?.startEarlyScan(uuid, transcriptSoFar: transcriptSoFar, fileURL: fileURL, fileSize: fileSize, audioDuration: audioDuration)
+            }
+        }
         // Podcasts don't record their language, so assume they're in the listener's
-        let transcript = try await transcriber.transcribe(fileURL: fileURL, locale: Locale.current) { [weak self] progress in
+        let transcript = try await transcriber.transcribe(fileURL: fileURL, locale: Locale.current, transcriptSoFar: earlyScan.transcriptGrew) { [weak self] progress in
             Task { @MainActor in
                 self?.transcriptionProgressed(uuid, progress: progress, since: started, clock: clock)
             }
@@ -1455,7 +1465,6 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
 
         let fileURL = URL(fileURLWithPath: episode.pathToDownloadedFile(pathFinder: DownloadManager.shared))
         let fileSize = Self.fileSize(of: episode)
-        let clock = ContinuousClock()
         var timings = AdScanTimings()
 
         findingAdsStarted[uuid] = Date()
@@ -1470,9 +1479,32 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
             throw AdSkippingError.emptyTranscript
         }
 
-        let podcastTitle = (episode as? Episode)?.parentPodcast(dataManager: dataManager)?.title
         // The episode's duration isn't always known yet, but the transcript runs nearly to the end
         let duration = episode.duration > 0 ? episode.duration : transcript.last?.end ?? 0
+        let analysis = try await analysis(of: transcript, in: episode, duration: duration, using: classifiers, fileURL: fileURL, fileSize: fileSize, timings: timings)
+
+        FileLog.shared.addMessage("AdSkipping: timings for \(uuid): \(analysis.timings?.logDescription ?? "")")
+
+        // This replaces any early scan, so one still going mustn't save over it
+        cancelEarlyScan(uuid)
+        let replaced = store.analysis(for: uuid)
+        try store.save(analysis)
+        if let replaced, replaced.isProvisional {
+            carryOverRestorations(in: uuid, to: analysis.spans)
+        }
+        forgetFileMatch(for: uuid)
+        analysesVersion += 1
+
+        return (analysis.spans, analysis.classifier)
+    }
+
+    /// Finds the ads in a transcript and places their edges. `duration` is the whole episode's, even for an early scan of
+    /// its start, so whether the ads look wrong is judged against all of it.
+    @MainActor
+    private func analysis(of transcript: [TranscriptSegment], in episode: BaseEpisode, duration: TimeInterval, using classifiers: [AdClassifier], fileURL: URL, fileSize: UInt64?, timings: AdScanTimings, transcribedUntil: TimeInterval? = nil) async throws -> EpisodeAdAnalysis {
+        let clock = ContinuousClock()
+        var timings = timings
+        let podcastTitle = (episode as? Episode)?.parentPodcast(dataManager: dataManager)?.title
         let context = AdClassificationContext(podcastTitle: podcastTitle, episodeTitle: episode.title, duration: duration)
 
         var started = clock.now
@@ -1503,25 +1535,79 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
         timings.snappedEdges = snapped.movedEdges
         timings.edgeCount = refinedSpans.count * 2
         timings.audioUnreadable = !snapped.couldReadFile
-        let spans = classifier.cleanedUp(snappedSpans, duration: context.duration, words: words)
+        var spans = classifier.cleanedUp(snappedSpans, duration: context.duration, words: words)
+        if let transcribedUntil {
+            spans = EarlyAdScan.placed(spans, transcribedUntil: transcribedUntil)
+        }
 
-        FileLog.shared.addMessage("AdSkipping: timings for \(uuid): \(timings.logDescription)")
+        return EpisodeAdAnalysis(version: EpisodeAdAnalysis.currentVersion,
+                                 episodeUuid: episode.uuid,
+                                 analyzedAt: Date(),
+                                 classifier: classifier.identifier,
+                                 audioFileSize: fileSize,
+                                 transcriptSegmentCount: transcript.count,
+                                 spans: spans,
+                                 isSuspect: isSuspect,
+                                 timings: timings,
+                                 wordlessGaps: WordlessGap.between(spans, transcript: transcript),
+                                 transcribedUntil: transcribedUntil)
+    }
 
-        let analysis = EpisodeAdAnalysis(version: EpisodeAdAnalysis.currentVersion,
-                                         episodeUuid: uuid,
-                                         analyzedAt: Date(),
-                                         classifier: classifier.identifier,
-                                         audioFileSize: fileSize,
-                                         transcriptSegmentCount: transcript.count,
-                                         spans: spans,
-                                         isSuspect: isSuspect,
-                                         timings: timings,
-                                         wordlessGaps: WordlessGap.between(spans, transcript: transcript))
-        try store.save(analysis)
-        forgetFileMatch(for: uuid)
-        analysesVersion += 1
+    // MARK: - Early Scan
 
-        return (spans, classifier.identifier)
+    /// Finds the ads in the first few minutes of an episode that's still being transcribed, if its ads are due to be found,
+    /// and saves them as a provisional analysis, which playback zaps straight away. It runs alongside transcription, so
+    /// there's at most one at a time, outside the detection slots. A failure is only logged, since the full scan follows.
+    @MainActor
+    private func startEarlyScan(_ uuid: String, transcriptSoFar: [TranscriptSegment], fileURL: URL, fileSize: UInt64?, audioDuration: TimeInterval?) {
+        guard isEnabled, earlyScans[uuid] == nil, let episode = dataManager.findBaseEpisode(uuid: uuid) else { return }
+
+        let plan = Self.scanPlan(requested: requested.contains(uuid) || imminentEpisodes().contains(uuid), inDetectionWindow: currentDetectionWindow()?.contains(uuid) ?? true, hasTranscript: true, conditions: Self.currentConditions())
+        guard EarlyAdScan.findsAdsOnceTranscribed(plan: plan, findsAds: isFindingAds(episode)) else { return }
+
+        let classifiers = EarlyAdScan.classifiers(from: classifiers)
+        guard !classifiers.isEmpty else {
+            FileLog.shared.addMessage("AdSkipping: no early scan of \(uuid), since only the on-device model is available")
+            return
+        }
+
+        let duration = episode.duration > 0 ? episode.duration : audioDuration ?? 0
+        let transcribedUntil = transcriptSoFar.last?.end ?? 0
+        var timings = AdScanTimings()
+        timings.audioDuration = audioDuration
+
+        earlyScans[uuid] = Task { @MainActor in
+            defer {
+                earlyScans[uuid] = nil
+            }
+
+            do {
+                let analysis = try await analysis(of: transcriptSoFar, in: episode, duration: duration, using: classifiers, fileURL: fileURL, fileSize: fileSize, timings: timings, transcribedUntil: transcribedUntil)
+                // The full scan may have finished first, or the scan been stopped
+                try Task.checkCancellation()
+                guard EarlyAdScan.canReplace(store.analysis(for: uuid), audioFileSize: fileSize) else { return }
+
+                try store.save(analysis)
+                forgetFileMatch(for: uuid)
+                analysesVersion += 1
+                FileLog.shared.addMessage("AdSkipping: early scan found \(analysis.spans.count) ads in \(uuid) from first \(Int(EarlyAdScan.transcriptLength / 60)) min")
+            } catch {
+                FileLog.shared.addMessage("AdSkipping: early scan of \(uuid) failed: \(error)")
+            }
+        }
+    }
+
+    @MainActor
+    private func cancelEarlyScan(_ uuid: String) {
+        earlyScans.removeValue(forKey: uuid)?.cancel()
+    }
+
+    /// Ads the listener un-zapped in the early result stay un-zapped in the full one, where they overlap
+    private func carryOverRestorations(in uuid: String, to spans: [AdSpan]) {
+        playbackState.withLock { state in
+            guard let restored = state.restoredSpans[uuid] else { return }
+            state.restoredSpans[uuid] = restored.union(EarlyAdScan.carriedOverRestorations(restored, to: spans))
+        }
     }
 
     /// A long transcript takes a moment to read, so it's read off the main thread

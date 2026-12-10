@@ -147,6 +147,9 @@ struct EpisodeAdAnalysis: Codable, Equatable {
     /// The gaps between neighbouring ads with nothing said in them, which are skipped along with the ads either side.
     /// Nil in scans from before they were looked for.
     var wordlessGaps: [WordlessGap]?
+    /// For an early scan, made while the episode was still being transcribed, how far the transcript had got. Nil for a
+    /// full scan. See `EarlyAdScan`.
+    var transcribedUntil: TimeInterval?
 }
 
 /// A stretch between two neighbouring ads with no words in it, like a sting, music or ambience. It's skipped along with

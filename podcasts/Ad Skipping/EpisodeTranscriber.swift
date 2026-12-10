@@ -5,8 +5,12 @@ import Speech
 
 /// Turns a local audio file into timestamped transcript lines
 protocol EpisodeTranscriber {
-    /// `progress` is called with how far through the audio the transcript has got, from 0 to 1
-    func transcribe(fileURL: URL, locale: Locale, progress: @escaping @Sendable (Double) -> Void) async throws -> [TranscriptSegment]
+    /// `transcriptSoFar` is called with every line transcribed so far, each time more are finished, and `progress` with
+    /// how far through the audio the transcript has got, from 0 to 1
+    func transcribe(fileURL: URL,
+                    locale: Locale,
+                    transcriptSoFar: @escaping @Sendable ([TranscriptSegment]) -> Void,
+                    progress: @escaping @Sendable (Double) -> Void) async throws -> [TranscriptSegment]
 }
 
 /// `SpeechAnalyzer` keeps going when its task is cancelled, so a cancelled transcription used to run to the end anyway, and
@@ -59,7 +63,10 @@ struct SpeechAnalyzerTranscriber: EpisodeTranscriber {
     private let maxSegmentDuration: TimeInterval = 5
 
     @concurrent
-    func transcribe(fileURL: URL, locale: Locale, progress: @escaping @Sendable (Double) -> Void) async throws -> [TranscriptSegment] {
+    func transcribe(fileURL: URL,
+                    locale: Locale,
+                    transcriptSoFar: @escaping @Sendable ([TranscriptSegment]) -> Void,
+                    progress: @escaping @Sendable (Double) -> Void) async throws -> [TranscriptSegment] {
         guard SpeechTranscriber.isAvailable else {
             throw AdSkippingError.transcriptionUnavailable
         }
@@ -84,6 +91,7 @@ struct SpeechAnalyzerTranscriber: EpisodeTranscriber {
             var segments: [TranscriptSegment] = []
             for try await result in transcriber.results where result.isFinal {
                 segments.append(contentsOf: Self.segments(from: result, maxDuration: maxSegmentDuration))
+                transcriptSoFar(segments)
                 if audioDuration > 0 {
                     progress(min(1, result.range.end.seconds / audioDuration))
                 }

@@ -1,2 +1,2 @@
 #!/usr/bin/env bash
-jj new lparry/mega-merge lparry/buildable-for-device-config lparry/up-next-download-limits lparry/auto-ad-skip lparry/time-of-day-auto-sleep-timer lparry/listening-history-to-top lparry/sleep-timer-rewind lparry/transcript-name-stars # mega merge
+jj new lparry/mega-merge lparry/buildable-for-device-config lparry/up-next-download-limits lparry/auto-ad-skip lparry/time-of-day-auto-sleep-timer lparry/listening-history-to-top lparry/sleep-timer-rewind lparry/transcript-name-stars lparry/player-startup-logging # mega merge

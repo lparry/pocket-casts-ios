@@ -132,6 +132,7 @@ extension AppDelegate {
                 let responseCode = await handlePlayMediaIntent(intent: handle)
 
                 let response = INPlayMediaIntentResponse(code: responseCode, userActivity: nil)
+                FileLog.shared.addMessage("Siri PlayMediaIntent handled, responding with code \(responseCode.rawValue)")
                 completionHandler(response)
             }
         }

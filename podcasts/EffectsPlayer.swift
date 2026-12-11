@@ -76,11 +76,14 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
     func play(completion: (() -> Void)?) {
         aboutToPlay.value = true
         shouldKeepPlaying.value = true
+        logStartupAppState("play called")
 
         DispatchQueue.global().async { [weak self] in
             guard let strongSelf = self, let episode = strongSelf.episode else { return }
+            FileLog.shared.addMessage("EffectsPlayer startup: began, waiting for player lock")
 
             strongSelf.playerLock.lock()
+            FileLog.shared.addMessage("EffectsPlayer startup: got player lock")
 
             strongSelf.engine = AVAudioEngine()
             strongSelf.player = AVAudioPlayerNode()
@@ -112,6 +115,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
             strongSelf.engine?.attach(strongSelf.timePitch!)
 
             let fileURL = URL(fileURLWithPath: strongSelf.episodePath!)
+            FileLog.shared.addMessage("EffectsPlayer startup: engine built, opening file")
             do {
                 strongSelf.audioFile = try AVAudioFile(forReading: fileURL, commonFormat: AVAudioCommonFormat.pcmFormatFloat32, interleaved: false)
 
@@ -156,6 +160,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
 
             // Store sample rate for AudioReadTask (useVoiceBoostN already set above)
             strongSelf.audioFileSampleRate = strongSelf.audioFile!.fileFormat.sampleRate
+            FileLog.shared.addMessage("EffectsPlayer startup: file open (frame count \(strongSelf.cachedFrameCount)), starting read thread")
 
             do {
                 try strongSelf.startReadAndPlayThreads()
@@ -164,6 +169,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
                 PlaybackManager.shared.playbackDidFail(error: .fileCorrupted(logMessage: error.localizedDescription), fallbackToDefaultPlayer: true)
                 return
             }
+            FileLog.shared.addMessage("EffectsPlayer startup: read thread started, starting engine")
             do {
                 strongSelf.engine?.prepare()
                 try strongSelf.engine?.start()
@@ -193,6 +199,8 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
             }
 
             strongSelf.playerLock.unlock()
+            FileLog.shared.addMessage("EffectsPlayer startup: engine running, player node playing")
+            strongSelf.logStartupAppState("startup finished")
 
             completion?()
 
@@ -354,6 +362,23 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
 
     // MARK: - Helper methods
 
+    /// Logs whether the app is in the background and how long iOS will let it keep running there,
+    /// to find out whether startup stalls because the app was suspended before audio began.
+    private func logStartupAppState(_ step: String) {
+        DispatchQueue.main.async {
+            let app = UIApplication.shared
+            let state = switch app.applicationState {
+            case .active: "active"
+            case .inactive: "inactive"
+            case .background: "background"
+            @unknown default: "unknown"
+            }
+            let remaining = app.backgroundTimeRemaining
+            let remainingText = remaining > 100_000 ? "unlimited" : String(format: "%.1fs", remaining)
+            FileLog.shared.addMessage("EffectsPlayer startup: \(step), app \(state), background time left \(remainingText)")
+        }
+    }
+
     private func startReadAndPlayThreads() throws {
         // just in case there are any running
         audioReadTask?.shutdown()
@@ -361,6 +386,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
 
         guard let audioFile, let player, let playBufferManager else { return }
         let requiredStartTime = PlaybackManager.shared.requiredStartingPosition()
+        FileLog.shared.addMessage("EffectsPlayer startup: start position \(requiredStartTime), creating read task")
         audioReadTask = try AudioReadTask(trimSilence: effects.trimSilence, audioFile: audioFile, outputFormat: audioFile.processingFormat, bufferManager: playBufferManager, playPositionHint: requiredStartTime, frameCount: cachedFrameCount, useVoiceBoostN: { [weak self] in self?.useVoiceBoostN.value ?? false }, sampleRate: audioFileSampleRate)
         audioPlayTask = AudioPlayTask(player: player, bufferManager: playBufferManager)
 

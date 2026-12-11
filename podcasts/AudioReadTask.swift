@@ -47,6 +47,7 @@ class AudioReadTask {
         cachedFrameCount = frameCount
         self.useVoiceBoostN = useVoiceBoostN
         voiceBoostNSampleRate = sampleRate
+        FileLog.shared.addMessage("AudioReadTask: creating for position \(playPositionHint)")
 
         let qos: DispatchQoS
 

@@ -284,6 +284,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     }
 
     func play(completion: (() -> Void)? = nil, userInitiated: Bool = true) {
+        FileLog.shared.addMessage("PlaybackManager Play called from: \(Thread.callStackSymbols.dropFirst().prefix(8).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ") }.joined(separator: " <- "))")
         guard let currEpisode = currentEpisode else { return }
 
         FileLog.shared.addMessage("PlaybackManager Play \(currEpisode.title ?? "unknown episode") userInitiated: \(userInitiated)")

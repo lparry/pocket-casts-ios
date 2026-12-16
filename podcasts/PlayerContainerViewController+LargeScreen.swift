@@ -235,6 +235,7 @@ extension PlayerContainerViewController {
         if shouldShowNotes {
             tabs.append((.showNotes, showNotesItem))
         }
+        tabs.append((.adZapping, adZappingItem))
         if shouldShowChapters {
             tabs.append((.chapters, chaptersItem))
         }
@@ -337,6 +338,7 @@ extension PlayerContainerViewController {
             item.view.removeFromSuperview()
             item.removeFromParent()
         }
+        adZappingItem.removeFromLargeScreenTabs()
 
         if let transcriptTab = largeScreenLayout?.transcriptTab, transcriptTab.parent != nil {
             removeLargeScreenTranscriptPaywall()

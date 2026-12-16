@@ -3,7 +3,7 @@ import PocketCastsUtils
 import SwiftUI
 
 /// What Ad Zapping found in one episode: which model found its ads and how long that took, a button to scan it, one to
-/// open its transcript, and each ad with what was said in it. Shown behind an episode's chevron on the Ad Zapping screen, in the player's Ad Zapping
+/// open its transcript, any errors its scans hit, and each ad with what was said in it. Shown behind an episode's chevron on the Ad Zapping screen, in the player's Ad Zapping
 /// tab, and in an episode's details. An episode archived or deleted in the last day still shows what was found, but
 /// can't be scanned or played from here, since its ads' times were for the download, and neither can one that's still
 /// downloading.
@@ -46,8 +46,10 @@ struct AdZappingDetails: View {
                 }
         }
 
+        let errors = manager.scanErrors(for: episode)
+
         if isDownloaded, manager.isFindingAds(episode), !Self.isInProgress(episode, manager: manager) {
-            Button(analysis == nil ? L10n.adSkippingScan : L10n.adSkippingRescan) {
+            Button(analysis == nil && errors.isEmpty ? L10n.adSkippingScan : L10n.adSkippingRescan) {
                 manager.enqueue(episode.uuid, force: true, first: true, requested: true)
             }
             .buttonStyle(.borderless)
@@ -68,11 +70,35 @@ struct AdZappingDetails: View {
             }
         }
 
+        if !errors.isEmpty {
+            errorList(errors)
+        }
+
         if let analysis {
             ForEach(analysis.spans, id: \.self) { span in
                 adRow(span, canPlay: isDownloaded)
             }
         }
+    }
+
+    /// Newest first, each with the step it happened in and when
+    private func errorList(_ errors: [AdScanError]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L10n.adZappingErrorsHeader)
+                .font(.subheadline.weight(.semibold))
+
+            ForEach(Array(errors.enumerated().reversed()), id: \.offset) { _, error in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.errorDescription(error))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(error.message)
+                        .font(.footnote)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .padding(.vertical, 2)
     }
 
     private func adRow(_ span: AdSpan, canPlay: Bool) -> some View {
@@ -136,8 +162,9 @@ struct AdZappingDetails: View {
     // MARK: - Descriptions
 
     /// How the episode's scan went, like how many ads were found, or how far through transcribing it is
+    /// `isDownloaded` is read from the episode unless it's given.
     @MainActor
-    static func status(for episode: BaseEpisode, analysis: EpisodeAdAnalysis?, manager: AdSkippingManager) -> String {
+    static func status(for episode: BaseEpisode, analysis: EpisodeAdAnalysis?, manager: AdSkippingManager, isDownloaded: Bool? = nil) -> String {
         guard manager.isEnabled else { return L10n.adSkippingStatusOff }
         guard manager.isTranscribing(episode) else { return L10n.adSkippingStatusOffForPodcast }
 
@@ -148,8 +175,15 @@ struct AdZappingDetails: View {
             return L10n.adSkippingStatusDownloadingProgress((progress / 100).localized(.percent))
         }
 
+        let isDownloaded = isDownloaded ?? episode.downloaded(pathFinder: DownloadManager.shared)
+
         switch manager.statuses[episode.uuid] {
         case .some(.finished), .none:
+            // Ads are only found in downloads, so one that isn't, with nothing kept from an earlier download, has nothing to show
+            if !isDownloaded, analysis == nil, !manager.hasViewableTranscript(for: episode), manager.scanFailure(for: episode) == nil {
+                return L10n.adSkippingStatusNotDownloaded
+            }
+
             if !manager.isFindingAds(episode) {
                 if manager.hasViewableTranscript(for: episode) {
                     return L10n.adSkippingStatusTranscribed
@@ -185,6 +219,20 @@ struct AdZappingDetails: View {
         default:
             false
         }
+    }
+
+    /// Which step it happened in, when, and how many times in a row, like Finding ads · 5 minutes ago · 3 times
+    static func errorDescription(_ error: AdScanError, now: Date = Date()) -> String {
+        let step = switch error.step {
+        case .transcribing: L10n.adZappingErrorStepTranscribing
+        case .findingAds: L10n.adZappingErrorStepFindingAds
+        case .earlyScan: L10n.adZappingErrorStepEarlyScan
+        }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.dateTimeStyle = .named
+        let when = formatter.localizedString(for: error.lastAt, relativeTo: now)
+        let repeated = error.count > 1 ? L10n.adZappingErrorRepeated(error.count.localized()) : nil
+        return [step, when, repeated].compactMap { $0 }.joined(separator: " · ")
     }
 
     private static func detailsDescription(_ analysis: EpisodeAdAnalysis) -> String {

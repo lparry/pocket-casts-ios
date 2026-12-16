@@ -24,6 +24,16 @@ final class AdZappingPlayerTabController: PlayerItemViewController {
     }
 }
 
+extension AdZappingPlayerTabController {
+    /// Takes the tab out of the large screen player before its tabs are rebuilt, as it does with its own tabs
+    func removeFromLargeScreenTabs() {
+        guard parent != nil else { return }
+        willMove(toParent: nil)
+        view.removeFromSuperview()
+        removeFromParent()
+    }
+}
+
 /// Ad Zapping for the playing episode, updated as it's scanned and when the episode changes
 struct AdZappingPlayerTab: View {
     @State private var episode = PlaybackManager.shared.currentEpisode

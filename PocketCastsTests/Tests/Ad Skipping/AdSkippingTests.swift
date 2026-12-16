@@ -1837,14 +1837,6 @@ final class AdZappingActivityTests: XCTestCase {
         XCTAssertEqual(AdSkippingManager.listedEpisodes(downloading: ["episode"], downloaded: ["episode"], upNext: []), ["episode"])
     }
 
-    func testShowsTheEpisodeTabFromWhenItStartsDownloading() {
-        XCTAssertTrue(AdSkippingManager.showsEpisodeTab(hasData: false, isDownloading: true, isDownloaded: false))
-        XCTAssertTrue(AdSkippingManager.showsEpisodeTab(hasData: false, isDownloading: false, isDownloaded: true))
-        // Removed in the last day
-        XCTAssertTrue(AdSkippingManager.showsEpisodeTab(hasData: true, isDownloading: false, isDownloaded: false))
-        XCTAssertFalse(AdSkippingManager.showsEpisodeTab(hasData: false, isDownloading: false, isDownloaded: false))
-    }
-
     func testShowsWhatTheScanIsDoingInUpNext() {
         let started = Date(timeIntervalSinceReferenceDate: 1000)
         XCTAssertEqual(AdSkippingManager.scanActivity(for: .transcribing(progress: nil, timeLeft: nil)), .transcribing(progress: nil))

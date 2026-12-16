@@ -91,7 +91,8 @@ final class AdZappingViewableTranscriptTests: XCTestCase {
         episode.podcastUuid = "podcast"
         manager.setFindingAds(false, podcastUuid: "podcast")
 
-        XCTAssertEqual(AdZappingDetails.status(for: episode, analysis: nil, manager: manager), L10n.adSkippingStatusNotTranscribed)
+        XCTAssertEqual(AdZappingDetails.status(for: episode, analysis: nil, manager: manager, isDownloaded: true), L10n.adSkippingStatusNotTranscribed)
+        XCTAssertEqual(AdZappingDetails.status(for: episode, analysis: nil, manager: manager, isDownloaded: false), L10n.adSkippingStatusNotDownloaded)
 
         try transcriptStore.save(transcript, for: "episode", audioFileSize: 100, audioDuration: 1)
         XCTAssertEqual(AdZappingDetails.status(for: episode, analysis: nil, manager: manager), L10n.adSkippingStatusTranscribed)

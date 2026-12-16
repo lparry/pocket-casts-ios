@@ -38,8 +38,8 @@ extension PlayerContainerViewController {
         tabsView.themeDidChange()
 
         let shouldShowNotes = (playingEpisode is Episode)
-        // Ads are only found in downloads, so a streamed episode has nothing to show
-        let shouldShowAdZapping = DataManager.shared.findBaseEpisode(uuid: playingEpisode.uuid)?.downloaded(pathFinder: DownloadManager.shared) == true
+        // Always shown, so a failed scan can be seen and retried, and a streamed episode says it isn't downloaded
+        let shouldShowAdZapping = true
         let shouldShowChapters = PlaybackManager.shared.chapterCount() > 0
         let shouldShowBookmarks = true
 

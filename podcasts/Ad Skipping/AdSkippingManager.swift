@@ -64,9 +64,14 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
     @MainActor
     @Published private(set) var analysesVersion = 0
 
+    /// Bumped whenever an episode's scan hits an error, so its Ad Zapping section shows it
+    @MainActor
+    @Published private(set) var errorsVersion = 0
+
     let store: AdSpanStore
     private let transcriptStore: TranscriptStore
     private let failureStore: AdScanFailureStore
+    private let errorLog: AdScanErrorLog
     private let retention: AdDataRetention
 
     private let transcriberProvider: () -> EpisodeTranscriber?
@@ -174,6 +179,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
     init(store: AdSpanStore = AdSpanStore(),
          transcriptStore: TranscriptStore = TranscriptStore(),
          failureStore: AdScanFailureStore = AdScanFailureStore(),
+         errorLog: AdScanErrorLog = AdScanErrorLog(),
          retention: AdDataRetention = AdDataRetention(),
          dataManager: DataManager = .shared,
          transcriberProvider: (() -> EpisodeTranscriber?)? = nil,
@@ -181,6 +187,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
         self.store = store
         self.transcriptStore = transcriptStore
         self.failureStore = failureStore
+        self.errorLog = errorLog
         self.retention = retention
         self.dataManager = dataManager
         self.transcriberProvider = transcriberProvider ?? {
@@ -881,11 +888,12 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
         let downloaded = downloadedEpisodes()
         let downloadedUuids = Set(downloaded.map(\.uuid))
         // Kept for a day after an episode is archived or its download deleted, so it can still be looked at
-        let withData = transcriptStore.episodeUuids().union(store.episodeUuids()).union(failureStore.episodeUuids())
+        let withData = transcriptStore.episodeUuids().union(store.episodeUuids()).union(failureStore.episodeUuids()).union(errorLog.episodeUuids())
         let kept = retention.keptEpisodes(downloaded: downloadedUuids, withData: withData)
         transcriptStore.removeAll(except: kept)
         store.removeAll(except: kept)
         failureStore.removeAll(except: kept)
+        errorLog.removeAll(except: kept)
 
         // Without a classifier every scan would fail, so wait for a key
         let classifiers = classifiers
@@ -982,12 +990,6 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
         return scanOrder(downloaded: (downloading + downloaded).filter { seen.insert($0).inserted }, upNext: upNext)
     }
 
-    /// Whether an episode's details show Ad Zapping: once it's downloading, so its progress can be followed, and after,
-    /// or while there's data from a download that was removed in the last day
-    static func showsEpisodeTab(hasData: Bool, isDownloading: Bool, isDownloaded: Bool) -> Bool {
-        hasData || isDownloading || isDownloaded
-    }
-
     /// How far a downloaded episode has got through scanning, which colours its tick in Up Next
     enum ScanProgress: Equatable {
         case downloaded
@@ -1059,6 +1061,18 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
     func scanFailure(for episode: BaseEpisode) -> AdScanFailure? {
         guard let failure = failureStore.failure(for: episode.uuid), failure.audioFileSize == Self.fileSize(of: episode) else { return nil }
         return failure
+    }
+
+    /// Every error this episode's scans have hit, oldest first, kept until a day after its download is gone
+    @MainActor
+    func scanErrors(for episode: BaseEpisode) -> [AdScanError] {
+        errorLog.errors(for: episode.uuid)
+    }
+
+    @MainActor
+    private func recordError(_ step: AdScanError.Step, error: Error, for uuid: String) {
+        errorLog.record(step, message: error.localizedDescription, for: uuid)
+        errorsVersion += 1
     }
 
     // MARK: - Transcripts
@@ -1265,7 +1279,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
             interrupted(uuid, in: .transcription)
             FileLog.shared.addMessage("AdSkipping: interrupted while transcribing \(uuid)")
         } catch {
-            scanFailed(uuid, error: error, key: failureKey)
+            scanFailed(uuid, error: error, key: failureKey, step: .transcribing)
         }
     }
 
@@ -1304,7 +1318,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
             interrupted(uuid, in: .detection)
             FileLog.shared.addMessage("AdSkipping: interrupted while finding ads in \(uuid)")
         } catch {
-            scanFailed(uuid, error: error, key: failureKey)
+            scanFailed(uuid, error: error, key: failureKey, step: .findingAds)
         }
     }
 
@@ -1328,9 +1342,10 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
     }
 
     @MainActor
-    private func scanFailed(_ uuid: String, error: Error, key: (classifiers: String, fileSize: UInt64?)) {
+    private func scanFailed(_ uuid: String, error: Error, key: (classifiers: String, fileSize: UInt64?), step: AdScanError.Step) {
         requested.remove(uuid)
         statuses[uuid] = .failed(error.localizedDescription)
+        recordError(step, error: error, for: uuid)
         if AdSkippingError.isRetryable(error) {
             retryableFailures.insert(uuid)
         } else if AdSkippingError.isPermanent(error) {
@@ -1557,7 +1572,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
 
     /// Finds the ads in the first few minutes of an episode that's still being transcribed, if its ads are due to be found,
     /// and saves them as a provisional analysis, which playback zaps straight away. It runs alongside transcription, so
-    /// there's at most one at a time, outside the detection slots. A failure is only logged, since the full scan follows.
+    /// there's at most one at a time, outside the detection slots. A failure is kept with the episode's errors, but the full scan follows.
     @MainActor
     private func startEarlyScan(_ uuid: String, transcriptSoFar: [TranscriptSegment], fileURL: URL, fileSize: UInt64?, audioDuration: TimeInterval?) {
         guard isEnabled, earlyScans[uuid] == nil, let episode = dataManager.findBaseEpisode(uuid: uuid) else { return }
@@ -1591,7 +1606,10 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
                 forgetFileMatch(for: uuid)
                 analysesVersion += 1
                 FileLog.shared.addMessage("AdSkipping: early scan found \(analysis.spans.count) ads in \(uuid) from first \(Int(EarlyAdScan.transcriptLength / 60)) min")
+            } catch where Task.isCancelled {
+                FileLog.shared.addMessage("AdSkipping: early scan of \(uuid) stopped")
             } catch {
+                recordError(.earlyScan, error: error, for: uuid)
                 FileLog.shared.addMessage("AdSkipping: early scan of \(uuid) failed: \(error)")
             }
         }

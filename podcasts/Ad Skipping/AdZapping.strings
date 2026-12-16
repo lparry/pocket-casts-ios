@@ -222,3 +222,21 @@
 
 /* Button that shortens the transcript of an ad that was found back to a few lines */
 "ad_scanning_show_less" = "Show less";
+
+/* Status of an episode that isn't downloaded, since Ad Zapping only finds ads in downloads */
+"ad_skipping_status_not_downloaded" = "Not downloaded. Ads are found once it's downloaded.";
+
+/* Header above the errors an episode's scans have hit, in its Ad Zapping section */
+"ad_zapping_errors_header" = "Errors";
+
+/* Which step of a scan an error happened in: transcribing the episode on device */
+"ad_zapping_error_step_transcribing" = "Transcribing";
+
+/* Which step of a scan an error happened in: a model finding the ads in the transcript */
+"ad_zapping_error_step_finding_ads" = "Finding ads";
+
+/* Which step of a scan an error happened in: finding the ads in the first few minutes while the rest is transcribed */
+"ad_zapping_error_step_early_scan" = "Finding ads in the first few minutes";
+
+/* How many times in a row an error happened, shown only when it's more than once. %1$@ is the number of times */
+"ad_zapping_error_repeated" = "%1$@ times";

@@ -191,6 +191,21 @@ extension L10n {
   /// Button that shortens the transcript of an ad that was found back to a few lines
   static var adScanningShowLess: String { return L10n.adZappingTr("ad_scanning_show_less", fallback: "Show less") }
 
+  /// Status of an episode that isn't downloaded, since Ad Zapping only finds ads in downloads
+  static var adSkippingStatusNotDownloaded: String { return L10n.adZappingTr("ad_skipping_status_not_downloaded", fallback: "Not downloaded. Ads are found once it's downloaded.") }
+  /// Header above the errors an episode's scans have hit, in its Ad Zapping section
+  static var adZappingErrorsHeader: String { return L10n.adZappingTr("ad_zapping_errors_header", fallback: "Errors") }
+  /// Which step of a scan an error happened in: transcribing the episode on device
+  static var adZappingErrorStepTranscribing: String { return L10n.adZappingTr("ad_zapping_error_step_transcribing", fallback: "Transcribing") }
+  /// Which step of a scan an error happened in: a model finding the ads in the transcript
+  static var adZappingErrorStepFindingAds: String { return L10n.adZappingTr("ad_zapping_error_step_finding_ads", fallback: "Finding ads") }
+  /// Which step of a scan an error happened in: finding the ads in the first few minutes while the rest is transcribed
+  static var adZappingErrorStepEarlyScan: String { return L10n.adZappingTr("ad_zapping_error_step_early_scan", fallback: "Finding ads in the first few minutes") }
+  /// How many times in a row an error happened, shown only when it's more than once. %1$@ is the number of times
+  static func adZappingErrorRepeated(_ p1: Any) -> String {
+    return L10n.adZappingTr("ad_zapping_error_repeated", String(describing: p1), fallback: "%1$@ times")
+  }
+
   private static func adZappingTr(_ key: String, _ args: CVarArg..., fallback value: String) -> String {
     let format = localizedFormat(key, "AdZapping", value)
     return String(format: format, locale: Locale.current, arguments: args)

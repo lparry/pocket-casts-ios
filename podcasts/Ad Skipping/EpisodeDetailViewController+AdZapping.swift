@@ -2,17 +2,13 @@ import UIKit
 
 /// The Ad Zapping tab in an episode's details, beside Details and Bookmarks
 extension EpisodeDetailViewController {
-    /// Ad Zapping for the episode, from when it starts downloading, or while there's a scan or transcript from a download
-    /// removed in the last day
+    /// Ad Zapping for the episode, always shown, so a scan that failed can be seen and tried again from here, and an
+    /// episode that isn't downloaded says so
     func makeAdZappingController() -> UIViewController? {
-        let manager = AdSkippingManager.shared
-        guard AdSkippingManager.showsEpisodeTab(hasData: manager.viewableAnalysis(for: episode) != nil || manager.hasViewableTranscript(for: episode),
-                                                isDownloading: episode.downloading(),
-                                                isDownloaded: episode.downloaded(pathFinder: DownloadManager.shared)) else { return nil }
-        return ThemedHostingController(rootView: AdZappingEpisodeTab(episode: episode, themeType: themeOverride ?? Theme.shared.activeTheme))
+        ThemedHostingController(rootView: AdZappingEpisodeTab(episode: episode, themeType: themeOverride ?? Theme.shared.activeTheme))
     }
 
-    /// The tab, if the episode has Ad Zapping to show
+    /// The tab, beside Details and Bookmarks
     var adZappingTabs: [EpisodeTabsViewModel.Tab] {
         adZappingController == nil ? [] : [.init(title: L10n.adSkippingTitle)]
     }

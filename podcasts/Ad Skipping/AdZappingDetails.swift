@@ -68,6 +68,7 @@ struct AdZappingDetails: View {
             .sheet(isPresented: $isShowingTranscript) {
                 AdZappingTranscriptView(episode: episode)
             }
+            .loadsNameMentions(for: episode)
         }
 
         if !errors.isEmpty {
@@ -79,6 +80,8 @@ struct AdZappingDetails: View {
                 adRow(span, canPlay: isDownloaded)
             }
         }
+
+        NameMentionsSection(episode: episode)
     }
 
     /// Newest first, each with the step it happened in and when

@@ -41,8 +41,46 @@ final class NameMentions {
     /// Searches the lines joined together, so a name split across two lines is still found. Only whole words match, so
     /// "Lucas Parrish" isn't taken for "Lucas Parri".
     static func mentions(in segments: [TranscriptSegment]) -> Bool {
-        let text = " \(normalized(segments.map(\.text).joined(separator: " "))) "
-        return phrases.contains { text.contains(" \($0) ") }
+        !mentionRanges(in: segments.map(\.text)).isEmpty
+    }
+
+    /// Where the names are in each line, by line, as character offsets into that line, so they can be highlighted. A
+    /// name split across two lines is marked in both.
+    static func mentionRanges(in lines: [String]) -> [Int: [Range<Int>]] {
+        let words = lines.enumerated().flatMap { line, text in
+            Self.words(in: text).map { (line: line, range: $0.range, word: $0.word) }
+        }
+        let phrases = Set(phrases)
+
+        var ranges: [Int: [Range<Int>]] = [:]
+        for (first, second) in zip(words, words.dropFirst()) where phrases.contains("\(first.word) \(second.word)") {
+            for word in [first, second] where ranges[word.line]?.last != word.range {
+                ranges[word.line, default: []].append(word.range)
+            }
+        }
+        return ranges
+    }
+
+    /// Each run of letters and digits, lowercased, with where it is in the text, split the same way as `normalized`
+    private static func words(in text: String) -> [(word: String, range: Range<Int>)] {
+        var words: [(String, Range<Int>)] = []
+        var current = ""
+        var start = 0
+        for (offset, character) in text.enumerated() {
+            if character.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains) {
+                if current.isEmpty {
+                    start = offset
+                }
+                current += character.lowercased()
+            } else if !current.isEmpty {
+                words.append((current, start..<offset))
+                current = ""
+            }
+        }
+        if !current.isEmpty {
+            words.append((current, start..<text.count))
+        }
+        return words
     }
 
     /// Lowercased, with punctuation and runs of spaces between words turned into one space, so "Lucas, Parry." matches too

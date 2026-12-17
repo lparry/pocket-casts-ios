@@ -22,6 +22,8 @@ struct AdZappingTranscriptView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var transcript: TranscriptState = .loading
+    /// Where the names that star an episode in Up Next are, by line, so they're highlighted
+    @State private var nameMentions: [Int: [Range<Int>]] = [:]
 
     var body: some View {
         NavigationStack {
@@ -39,6 +41,7 @@ struct AdZappingTranscriptView: View {
         .task {
             let segments = await AdSkippingManager.shared.viewableTranscript(for: episode)
             transcript = segments.map { .loaded(Self.lines(from: $0)) } ?? .missing
+            nameMentions = NameMentions.mentionRanges(in: (segments ?? []).map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) })
         }
     }
 
@@ -54,7 +57,7 @@ struct AdZappingTranscriptView: View {
                         .font(.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                    Text(line.text)
+                    Text(NameMentionRow.highlighted(line.text, ranges: nameMentions[line.id] ?? []))
                         .font(.subheadline)
                 }
             }

@@ -41,6 +41,24 @@ final class NameMentionsTests: XCTestCase {
         XCTAssertFalse(NameMentions.mentions(in: []))
     }
 
+    func testSaysWhereEachNameIsSoItCanBeHighlighted() {
+        XCTAssertEqual(NameMentions.mentionRanges(in: ["Thanks to Lucas, Perry for writing in."]), [0: [10..<15, 17..<22]])
+        XCTAssertEqual(NameMentions.mentionRanges(in: ["Our next guest is Lucas", "Parry, who joins us"]), [0: [18..<23], 1: [0..<5]])
+        XCTAssertEqual(NameMentions.mentionRanges(in: ["Our guest is Lucas Parrish.", "Lucas said hello."]), [:])
+    }
+
+    func testListsEachMentionWithTheNameHighlighted() {
+        let rows = NameMentionRow.rows(in: segments("Hello", "Our next guest is Lucas", "Parry, who joins us", "Nothing here", " Evil Kenevil! "))
+
+        XCTAssertEqual(rows.map(\.id), [1, 4], "A name split across two lines is one row")
+        XCTAssertEqual(rows.map(\.start), [1, 4])
+        XCTAssertEqual(String(rows[0].text.characters), "Our next guest is Lucas Parry, who joins us")
+        XCTAssertEqual(String(rows[1].text.characters), "Evil Kenevil!")
+
+        let highlighted = rows[1].text.runs.filter { $0.inlinePresentationIntent == .stronglyEmphasized }.map { String(rows[1].text[$0.range].characters) }
+        XCTAssertEqual(highlighted, ["Evil", "Kenevil"])
+    }
+
     func testReadsTheSavedTranscriptOfThisFileOnly() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

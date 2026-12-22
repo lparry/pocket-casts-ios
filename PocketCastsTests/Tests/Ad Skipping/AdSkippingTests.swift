@@ -357,12 +357,19 @@ final class AdSkippingPlaybackTests: XCTestCase {
         XCTAssertEqual(AdSkippingManager.adsToUnzap(in: [selfPromo, restored], from: 165, to: 90, skipping: [.inserted], restored: [restored]), [])
     }
 
-    func testALongRewindOnlyUnzapsAdsThatJustEnded() {
+    func testOnlyUnzapsAdsThatJustEnded() {
         let early = AdSpan(start: 100, end: 130, kind: .inserted, sponsor: nil)
-        let recent = AdSpan(start: 1000, end: 1030, kind: .inserted, sponsor: nil)
+        let recent = AdSpan(start: 200, end: 230, kind: .inserted, sponsor: nil)
 
-        // Rewinding to the start from just after the second ad
-        XCTAssertEqual(AdSkippingManager.adsToUnzap(in: [early, recent], from: 1040, to: 0, skipping: allKinds, restored: []), [recent])
+        XCTAssertEqual(AdSkippingManager.adsToUnzap(in: [early, recent], from: 300, to: 90, skipping: allKinds, restored: []), [recent])
+    }
+
+    func testALongRewindLeavesAdsZapped() {
+        let ad = AdSpan(start: 837, end: 887, kind: .inserted, sponsor: nil)
+
+        // 7 minutes back, from soon after the ad to well before it
+        XCTAssertEqual(AdSkippingManager.adsToUnzap(in: [ad], from: 988, to: 568, skipping: allKinds, restored: []), [])
+        XCTAssertEqual(AdSkippingManager.adsToUnzap(in: [ad], from: 988, to: 720, skipping: allKinds, restored: []), [ad], "Lands within 2 minutes of the ad")
     }
 
     func testPlaysAPreviewedAdThroughOnceOnly() {

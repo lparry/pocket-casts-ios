@@ -701,7 +701,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
         return end > time ? end : nil
     }
 
-    /// How long after an ad ends a skip back over it still counts as wanting to hear it
+    /// How long after an ad ends a skip back over it still counts as wanting to hear it, and how long before the ad it can land
     static let unzapWindow: TimeInterval = 120
 
     /// Lets the ads a skip back lands in or jumps back over play, like Undo on the toast, since the listener is often
@@ -718,7 +718,8 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
     }
 
     /// The ads that would be zapped which a skip back from `from` to `to` lands in or jumps back over. Only ads that ended
-    /// within `window` of `from` count, so rewinding a long way doesn't un-zap every ad along the way.
+    /// within `window` of `from` and start within `window` of `to` count, so rewinding a long way to hear the show again
+    /// doesn't un-zap the ads along the way.
     static func adsToUnzap(in spans: [AdSpan], from: TimeInterval, to: TimeInterval, skipping kinds: Set<AdSpan.Kind>, restored: Set<AdSpan>, window: TimeInterval = unzapWindow) -> [AdSpan] {
         guard to < from else { return [] }
 
@@ -729,6 +730,7 @@ final class AdSkippingManager: ObservableObject, @unchecked Sendable {
                 && span.start < from
                 && span.end > to
                 && from - span.end <= window
+                && span.start - to <= window
         }
     }
 

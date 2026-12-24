@@ -57,7 +57,6 @@ protocol PodcastActionsDelegate: AnyObject {
     func refreshArtwork()
 
     var podcastRatingViewModel: PodcastRatingViewModel { get }
-    var ratingView: UIView { get }
 
     func showBookmarks()
     func showEpisodes()
@@ -118,10 +117,6 @@ class PodcastViewController: PCViewController, PodcastActionsDelegate, MultiSele
 
     private var podcastInfo: PodcastInfo?
     var loadingPodcastInfo = false
-    lazy var isoFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        return formatter
-    }()
 
     @IBOutlet var episodesTableTopConstraint: NSLayoutConstraint!
 
@@ -224,17 +219,6 @@ class PodcastViewController: PCViewController, PodcastActionsDelegate, MultiSele
     private var podcastFeedViewModel: PodcastFeedViewModel?
     private var refreshController: PodcastFeedRefreshController?
     private var podcastFeedReloadTooltip: UIViewController?
-
-    lazy var ratingView: UIView = {
-        let view = StarRatingView(viewModel: podcastRatingViewModel,
-                                  onRate: { [weak self] in
-            self?.podcastRatingViewModel.update(podcast: self?.podcast, ignoringCache: true)
-        })
-            .padding(.top, 10)
-            .themedUIView
-        view.backgroundColor = .clear
-        return view
-    }()
 
     init(podcast: Podcast) {
         self.podcast = podcast
@@ -696,9 +680,11 @@ class PodcastViewController: PCViewController, PodcastActionsDelegate, MultiSele
                 finalData[1] = ArraySection(model: "episodes", elements: [placeholder])
             } else if needsNoEpisodesMessage {
                 let archivedCount = self.archivedEpisodeCount()
-                let message = L10n.podcastArchivedMsg(archivedCount.localized())
-                let placeholder = AllArchivedPlaceholder(archived: archivedCount, message: message)
-                finalData[1] = ArraySection(model: "episodes", elements: [placeholder])
+                if archivedCount > 0 {
+                    let message = archivedCount == 1 ? L10n.podcastArchivedMsgSingular : L10n.podcastArchivedMsg(archivedCount.localized())
+                    let placeholder = AllArchivedPlaceholder(archived: archivedCount, message: message)
+                    finalData[1] = ArraySection(model: "episodes", elements: [placeholder])
+                }
             }
 
             if animated {
@@ -884,7 +870,18 @@ class PodcastViewController: PCViewController, PodcastActionsDelegate, MultiSele
 
         let settingsController = PodcastSettingsViewController(podcast: podcast)
         settingsController.episodes = episodeInfo
-        navigationController?.pushViewController(settingsController, animated: true)
+        // Check the window's traits: MainTabBarController can leave its children with a compact horizontal size class on iPad
+        if let windowTraits = view.window?.traitCollection, windowTraits.horizontalSizeClass == .regular, windowTraits.verticalSizeClass == .regular {
+            settingsController.onUnsubscribe = { [weak self] in
+                self?.dismiss(animated: true)
+                self?.navigationController?.popToRootViewController(animated: true)
+            }
+            let navController = SJUIUtils.navController(for: settingsController)
+            navController.modalPresentationStyle = .formSheet
+            present(navController, animated: true)
+        } else {
+            navigationController?.pushViewController(settingsController, animated: true)
+        }
         Analytics.track(.podcastScreenSettingsTapped)
     }
 
@@ -1472,34 +1469,6 @@ class PodcastViewController: PCViewController, PodcastActionsDelegate, MultiSele
         }
         present(vc, animated: true)
         return vc
-    }
-
-    // MARK: - Long press actions
-
-    func archiveAll(startingAt: Episode) {
-        guard let podcast else { return }
-
-        DispatchQueue.global().async { [weak self] in
-            guard let allObjects = self?.episodeInfo[safe: 1]?.elements, !allObjects.isEmpty else { return }
-
-            var haveFoundFirst = false
-            for object in allObjects {
-                guard let listEpisode = object as? ListEpisode else { continue }
-
-                if !haveFoundFirst, listEpisode.episode.uuid != startingAt.uuid { continue }
-
-                haveFoundFirst = true
-                if listEpisode.episode.archived { continue }
-
-                EpisodeManager.archiveEpisode(episode: listEpisode.episode, fireNotification: false)
-            }
-
-            DispatchQueue.main.async { [weak self] in
-                guard let strongSelf = self else { return }
-
-                strongSelf.loadLocalEpisodes(podcast: podcast, animated: false)
-            }
-        }
     }
 
     // MARK: - Accessibility fix

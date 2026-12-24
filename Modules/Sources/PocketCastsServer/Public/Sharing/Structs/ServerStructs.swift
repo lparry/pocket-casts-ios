@@ -138,7 +138,7 @@ public struct RefreshEpisode: Decodable {
         case seasonNumber = "epSeason"
         case episodeNumber = "epNumber"
         case publishedDate = "publishedAt"
-        case alternateEnclosures = "alternate_enclosures"
+        case alternateEnclosures
     }
 
     /// The HLS stream URL from the episode's alternate enclosures, if one is present.
@@ -494,6 +494,14 @@ public struct PodcastCollection: Decodable {
         case featureImage = "feature_image"
         case shortDescription = "short_description"
         case title, description, subtitle, colors, podcasts, author, episodes, podroll, datetime, lists
+    }
+
+    /// The label of the collection's web link, when it has both a label to show and a URL to open.
+    /// Lists without a link send empty strings for both rather than leaving them out.
+    public var webLinkTitle: String? {
+        guard let webTitle, !webTitle.isEmpty, let webUrl, !webUrl.isEmpty else { return nil }
+
+        return webTitle
     }
 }
 

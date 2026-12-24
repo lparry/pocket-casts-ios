@@ -65,6 +65,8 @@ class WatchManager: NSObject, WCSessionDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(podcastsDidRefresh), name: ServerNotifications.podcastsRefreshed, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(podcastsDidRefresh), name: Constants.Notifications.opmlImportCompleted, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(syncCompleted), name: ServerNotifications.syncCompleted, object: nil)
+        // Signing out doesn't trigger a sync, so push the login change to the watch right away
+        NotificationCenter.default.addObserver(self, selector: #selector(updateWatchData), name: .userLoginDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(upNextChanged), name: Constants.Notifications.upNextQueueChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(upNextChanged), name: Constants.Notifications.upNextEpisodeAdded, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(upNextChanged), name: Constants.Notifications.upNextEpisodeRemoved, object: nil)
@@ -689,11 +691,11 @@ class WatchManager: NSObject, WCSessionDelegate {
 
             let hasChapters = playbackManager.chapterCount() > 0
             nowPlayingInfo[WatchConstants.Keys.nowPlayingHasChapters] = hasChapters
-            let chapterTitle = playbackManager.currentChapters().title
+            let chapterTitle = playbackManager.currentChapters.title
             nowPlayingInfo[WatchConstants.Keys.nowPlayingChapterTitle] = chapterTitle
 
-            let duration = playbackManager.duration()
-            let currentTime = playbackManager.currentTime()
+            let duration = playbackManager.duration
+            let currentTime = playbackManager.currentTime
             nowPlayingInfo[WatchConstants.Keys.nowPlayingCurrentTime] = currentTime
             nowPlayingInfo[WatchConstants.Keys.nowPlayingPlayedUpToModified] = playingEpisode.playedUpToModified
             nowPlayingInfo[WatchConstants.Keys.nowPlayingDuration] = duration > 0 ? duration : 0

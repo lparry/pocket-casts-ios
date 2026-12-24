@@ -1,5 +1,5 @@
 {
-  "originHash" : "a6f61e86ce416d837c660669c06da508eda33c8ac695aa4ffd722843053fdca0",
+  "originHash" : "ce0f83219dd478c8157295e1a037be96ab2015141cdd2ef37be473518b704f63",
   "pins" : [
     {
       "identity" : "abseil-cpp-binary",
@@ -218,6 +218,15 @@
       }
     },
     {
+      "identity" : "pocket-casts-client-dependencies",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/Automattic/pocket-casts-client-dependencies",
+      "state" : {
+        "revision" : "08483e6cb80852b84e1330dfd5374e8898be2b30",
+        "version" : "0.4.5"
+      }
+    },
+    {
       "identity" : "pocket-casts-ios-fingerprint",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Automattic/pocket-casts-ios-fingerprint",
@@ -287,15 +296,6 @@
       "state" : {
         "branch" : "master",
         "revision" : "6a507c6480de4603bc5b6f178d4b1855b9c05a8c"
-      }
-    },
-    {
-      "identity" : "swipecellkit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/shiftyjelly/SwipeCellKit",
-      "state" : {
-        "revision" : "3395be59bf5f60d55fb8298170ad0e3db3a99e18",
-        "version" : "2.7.7"
       }
     },
     {

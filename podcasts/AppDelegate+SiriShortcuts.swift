@@ -56,6 +56,14 @@ extension AppDelegate {
                 return
             }
 
+            if path == "/playback" || path.startsWith(string: "/playback/") {
+                if let url = URL(string: "pktc:/\(path)?\(components.query ?? "")") {
+                    NavigationManager.shared.dismissPresentedViewController()
+                    JLRoutes.routeURL(url)
+                }
+                return
+            }
+
             // Also pass any query params from the share URL to the server to allow support for episode position handling
             // Ex: ?t=123
             let query = components.query.map { "?\($0)" } ?? ""
@@ -103,11 +111,6 @@ extension AppDelegate {
             handleOpenFilterIntent(intent: intent as! SJOpenFilterIntent)
         } else if intent is SJChapterIntent {
             handleChapterIntent(intent: intent as! SJChapterIntent)
-        } else if intent is SJExtendSleepTimerIntent {
-            let timerIntent = intent as! SJExtendSleepTimerIntent
-            if let minutes = timerIntent.minutes {
-                _ = SiriShortcutsManager.shared.extendSleepTimer(addTime: Int(truncating: minutes))
-            }
         }
     }
 
@@ -117,17 +120,20 @@ extension AppDelegate {
         super.restoreUserActivityState(activity)
     }
 
-    func application(_ application: UIApplication, handle: INIntent, completionHandler: (INIntentResponse) -> Void) {
+    func application(_ application: UIApplication, handle: INIntent, completionHandler: @escaping (INIntentResponse) -> Void) {
         if let handle = handle as? INPlayMediaIntent {
             FileLog.shared.addMessage("Handling Siri PlayMediaIntent: \(handle.identifier ?? "unknown")")
-            let responseCode = handlePlayMediaIntent(intent: handle)
+            Task { @MainActor in
+                let responseCode = await handlePlayMediaIntent(intent: handle)
 
-            let response = INPlayMediaIntentResponse(code: responseCode, userActivity: nil)
-            completionHandler(response)
+                let response = INPlayMediaIntentResponse(code: responseCode, userActivity: nil)
+                completionHandler(response)
+            }
         }
     }
 
-    func handlePlayMediaIntent(intent: INPlayMediaIntent) -> INPlayMediaIntentResponseCode {
+    @MainActor
+    func handlePlayMediaIntent(intent: INPlayMediaIntent) async -> INPlayMediaIntentResponseCode {
         var thisIntent = intent
         var responseCode: INPlayMediaIntentResponseCode = .continueInApp
 
@@ -139,7 +145,7 @@ extension AppDelegate {
 
         if let identifier = thisIntent.mediaItems?.first?.identifier {
             if identifier == Constants.SiriActions.playSuggestedId {
-                responseCode = SiriShortcutsManager.shared.playSuggested()
+                responseCode = await SiriShortcutsManager.shared.playSuggested()
             } else if identifier == Constants.SiriActions.playUpNextId {
                 responseCode = SiriShortcutsManager.shared.playUpNext()
             } else if identifier == Constants.SiriActions.playPodcastId {

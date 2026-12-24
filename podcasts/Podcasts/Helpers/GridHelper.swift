@@ -42,7 +42,7 @@ class GridHelper {
 
     func collectionView(_ collectionView: UICollectionView, sizeForItemAt indexPath: IndexPath, itemCount: Int) -> CGSize {
         let gridType = Settings.libraryType
-        let viewWidth = collectionView.bounds.width - collectionView.contentInset.left - collectionView.contentInset.right
+        let viewWidth = collectionView.bounds.width - collectionView.adjustedContentInset.left - collectionView.adjustedContentInset.right
         let viewHeight = collectionView.bounds.height
 
         let largerSizes = Set<UIContentSizeCategory>([.accessibilityExtraLarge, .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
@@ -73,7 +73,7 @@ class GridHelper {
         }
 
         if  largerSizes.contains(collectionView.traitCollection.preferredContentSizeCategory) {
-            divideBy = floor(divideBy / 2)
+            divideBy = ceil(divideBy * 2 / 3)
         }
 
         let availableWidth = viewWidth - (spacing * (divideBy-1))

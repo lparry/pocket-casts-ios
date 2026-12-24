@@ -7,7 +7,7 @@ extension EpisodeDetailViewController {
     // MARK: - Button Actions
 
     @IBAction func addTapped(_ sender: UIButton) {
-        let addPicker = OptionsPicker(title: nil)
+        let addPicker = OptionsPicker(title: nil, themeOverride: themeOverride)
 
         let isInUpNext = PlaybackManager.shared.inUpNext(episode: episode) || PlaybackManager.shared.isCurrentEpisode(uuid: episode.uuid)
 
@@ -167,8 +167,8 @@ extension EpisodeDetailViewController {
     func updateProgress() {
         var progress: CGFloat = 0
         if PlaybackManager.shared.isCurrentEpisode(uuid: episode.uuid) {
-            let currentTime = PlaybackManager.shared.currentTime()
-            let duration = PlaybackManager.shared.duration()
+            let currentTime = PlaybackManager.shared.currentTime
+            let duration = PlaybackManager.shared.duration
             if currentTime > 0, duration > 0 {
                 progress = min(1, CGFloat(currentTime / duration))
             }

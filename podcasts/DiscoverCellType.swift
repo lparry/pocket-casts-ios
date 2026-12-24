@@ -28,7 +28,7 @@ extension DiscoverItem {
         case ("podcast_list", "large_list_with_podcast", _):
             return .largeListWithPodcast
         case ("lists_list", "large_list", _):
-            return FeatureFlag.networkDiscovery.enabled ? .networksList : nil
+            return .networksList
         case ("network_list", _, _):
             FileLog.shared.addMessage("Skipping legacy network_list Discover item") // Should never be used anymore
             return nil
@@ -93,16 +93,6 @@ enum DiscoverCellType: CaseIterable {
         }
     }
 
-    /// The rows whose horizontally scrolling content runs under the horizontal safe area, and which inset the rest of their content themselves.
-    var extendsBeyondHorizontalSafeArea: Bool {
-        switch self {
-        case .categoriesSelector, .featuredSummary, .collectionSummary, .networksList:
-            true
-        default:
-            false
-        }
-    }
-
     func createCellRegistration(parentViewController: UIViewController, delegate: DiscoverDelegate) -> UICollectionView.CellRegistration<UICollectionViewCell, ItemType> {
         return UICollectionView.CellRegistration<UICollectionViewCell, ItemType> { cell, _, item in
 
@@ -111,14 +101,11 @@ enum DiscoverCellType: CaseIterable {
             let vc = existingViewController ?? item.cellType.makeViewController(in: item.model.region)
 
             if existingViewController == nil {
-                cell.contentConfiguration = UIViewControllerContentConfiguration(
-                    parentViewController: parentViewController,
-                    viewController: vc,
-                    extendsBeyondHorizontalSafeArea: item.cellType.extendsBeyondHorizontalSafeArea
-                )
+                cell.contentConfiguration = UIViewControllerContentConfiguration(parentViewController: parentViewController, viewController: vc)
             }
 
             vc.registerDiscoverDelegate(delegate)
+            vc.populateFrom(item: item.model.item, region: item.model.region, category: item.model.selectedCategory)
         }
     }
 }

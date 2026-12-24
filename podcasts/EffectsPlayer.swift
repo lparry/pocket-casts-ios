@@ -59,11 +59,11 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
         self.episode = episode
     }
 
-    func isReadyToPlay() -> Bool {
+    var isReadyToPlay: Bool {
         audioReadTask != nil && audioPlayTask != nil
     }
 
-    func playing() -> Bool {
+    var isPlaying: Bool {
         if aboutToPlay.value { return true }
 
         if let player {
@@ -73,12 +73,35 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
         return false
     }
 
-    func play(completion: (() -> Void)?) {
+    func play(completion: (() -> Void)?, failure: (() -> Void)?) {
+        play(
+            completion: completion,
+            failure: failure,
+            fallbackCompletion: completion,
+            fallbackFailure: failure
+        )
+    }
+
+    func play(
+        completion: (() -> Void)?,
+        failure: (() -> Void)?,
+        fallbackCompletion: (() -> Void)?,
+        fallbackFailure: (() -> Void)?
+    ) {
         aboutToPlay.value = true
         shouldKeepPlaying.value = true
 
         DispatchQueue.global().async { [weak self] in
-            guard let strongSelf = self, let episode = strongSelf.episode else { return }
+            guard let strongSelf = self else {
+                failure?()
+                return
+            }
+            guard let episode = strongSelf.episode, let episodePath = strongSelf.episodePath else {
+                strongSelf.aboutToPlay.value = false
+                strongSelf.shouldKeepPlaying.value = false
+                failure?()
+                return
+            }
 
             strongSelf.playerLock.lock()
 
@@ -111,7 +134,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
             strongSelf.timePitch?.rate = 1.0
             strongSelf.engine?.attach(strongSelf.timePitch!)
 
-            let fileURL = URL(fileURLWithPath: strongSelf.episodePath!)
+            let fileURL = URL(fileURLWithPath: episodePath)
             do {
                 strongSelf.audioFile = try AVAudioFile(forReading: fileURL, commonFormat: AVAudioCommonFormat.pcmFormatFloat32, interleaved: false)
 
@@ -128,7 +151,14 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
                 }
             } catch {
                 strongSelf.playerLock.unlock()
-                PlaybackManager.shared.playbackDidFail(error: .fileCorrupted(logMessage: error.localizedDescription), fallbackToDefaultPlayer: true)
+                strongSelf.aboutToPlay.value = false
+                strongSelf.shouldKeepPlaying.value = false
+                PlaybackManager.shared.playbackDidFail(
+                    error: .fileCorrupted(logMessage: error.localizedDescription),
+                    fallbackToDefaultPlayer: true,
+                    completion: fallbackCompletion,
+                    failure: fallbackFailure
+                )
                 return
             }
 
@@ -161,7 +191,14 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
                 try strongSelf.startReadAndPlayThreads()
             } catch {
                 strongSelf.playerLock.unlock()
-                PlaybackManager.shared.playbackDidFail(error: .fileCorrupted(logMessage: error.localizedDescription), fallbackToDefaultPlayer: true)
+                strongSelf.aboutToPlay.value = false
+                strongSelf.shouldKeepPlaying.value = false
+                PlaybackManager.shared.playbackDidFail(
+                    error: .fileCorrupted(logMessage: error.localizedDescription),
+                    fallbackToDefaultPlayer: true,
+                    completion: fallbackCompletion,
+                    failure: fallbackFailure
+                )
                 return
             }
             do {
@@ -169,14 +206,24 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
                 try strongSelf.engine?.start()
             } catch {
                 strongSelf.playerLock.unlock()
-                PlaybackManager.shared.playbackDidFail(error: .fileCorrupted(logMessage: error.localizedDescription))
+                strongSelf.aboutToPlay.value = false
+                strongSelf.shouldKeepPlaying.value = false
+                PlaybackManager.shared.playbackDidFail(
+                    error: .fileCorrupted(logMessage: error.localizedDescription),
+                    failure: failure
+                )
                 return
             }
             // there seem to be cases where the above call succeeds but the engine isn't actually started. Handle that here
             if !(strongSelf.engine?.isRunning ?? false) {
                 strongSelf.playerLock.unlock()
+                strongSelf.aboutToPlay.value = false
+                strongSelf.shouldKeepPlaying.value = false
                 FileLog.shared.addMessage("EffectsPlayer: engine reported not running, calling playbackDidFail")
-                PlaybackManager.shared.playbackDidFail(error: .fileCorrupted(logMessage: "AVAudioEngine reported not running"))
+                PlaybackManager.shared.playbackDidFail(
+                    error: .fileCorrupted(logMessage: "AVAudioEngine reported not running"),
+                    failure: failure
+                )
                 return
             }
 
@@ -188,7 +235,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
                 FileLog.shared.addMessage("EffectsPlayer: failed to start playback: \(error)")
                 strongSelf.playerLock.unlock()
                 PlaybackManager.shared.pause(userInitiated: false)
-                completion?()
+                failure?()
                 return
             }
 
@@ -213,7 +260,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
         PlaybackManager.shared.playerDidRequestTermination()
     }
 
-    func playbackRate() -> Double {
+    var playbackRate: Double {
         playbackSpeed
     }
 
@@ -224,29 +271,43 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
         }
     }
 
-    func seekTo(_ time: TimeInterval, completion: (() -> Void)?) {
-        guard let readOperation = audioReadTask else { return }
+    func seekTo(_ time: TimeInterval, completion: (() -> Void)?, failure: (() -> Void)?) {
+        guard let readOperation = audioReadTask else {
+            failure?()
+            return
+        }
 
         serialSeekQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self else {
+                failure?()
+                return
+            }
 
             lastSeekTime = max(0.1, time)
             seeking = true
             readOperation.seekTo(time, completion: { [weak self] seekedToEnd in
-                if !seekedToEnd {
-                    completion?()
-                } else if !(self?.playBufferManager?.haveNotifiedPlayer.value ?? false) {
-                    self?.playBufferManager?.haveNotifiedPlayer.value = true
-                    FileLog.shared.addMessage("EffectsPlayer seeked passed end of episode, calling finished playing")
-                    PlaybackManager.shared.playerDidFinishPlayingEpisode()
+                guard let self else {
+                    failure?()
+                    return
                 }
 
-                self?.seeking = false
+                if !seekedToEnd {
+                    completion?()
+                } else if !(self.playBufferManager?.haveNotifiedPlayer.value ?? false) {
+                    self.playBufferManager?.haveNotifiedPlayer.value = true
+                    FileLog.shared.addMessage("EffectsPlayer seeked passed end of episode, calling finished playing")
+                    PlaybackManager.shared.playerDidFinishPlayingEpisode()
+                    failure?()
+                } else {
+                    failure?()
+                }
+
+                self.seeking = false
             })
         }
     }
 
-    func currentTime() -> TimeInterval {
+    var currentTime: TimeInterval {
         if seeking {
             return lastSeekTime
         }
@@ -266,7 +327,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
         return nil
     }
 
-    func duration() -> TimeInterval {
+    var duration: TimeInterval {
         if let audioFile {
             return (Double(cachedFrameCount) / audioFile.fileFormat.sampleRate)
         }
@@ -302,7 +363,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
         audioPlayTask?.shutdown()
         playBufferManager?.removeAll()
 
-        if playing() {
+        if isPlaying {
             player?.pause()
         }
 
@@ -311,24 +372,24 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
         engine?.stop()
     }
 
-    func supportsGoogleCast() -> Bool {
+    var supportsGoogleCast: Bool {
         false
     }
 
     // we only ever play downloaded content, so we're never buffering or worry about future buffer
-    func buffering() -> Bool {
+    var isBuffering: Bool {
         false
     }
 
-    func futureBufferAvailable() -> TimeInterval {
-        duration() - currentTime()
+    var futureBufferAvailable: TimeInterval {
+        duration - currentTime
     }
 
-    func shouldBePlaying() -> Bool {
+    var shouldBePlaying: Bool {
         shouldKeepPlaying.value
     }
 
-    func internalPlayerForVideoPlayback() -> AVPlayer? {
+    var internalPlayerForVideoPlayback: AVPlayer? {
         nil
     }
 
@@ -344,7 +405,7 @@ class EffectsPlayer: PlaybackProtocol, Hashable {
 
         // when this is called, the engine has detected an interruption like a route change. Because this happens on things like bluetooth connect, and not just disconnect, we deal with it here.
         // The audio engine has shut down at this point, so we call pause to destroy all our current state and play to restore it all if we should still be playing
-        if shouldKeepPlaying.value, !PlaybackManager.shared.interruptionInProgress() {
+        if shouldKeepPlaying.value, !PlaybackManager.shared.isInterruptionInProgress {
             PlaybackManager.shared.pause(userInitiated: false)
             PlaybackManager.shared.play(userInitiated: false)
         } else if !shouldKeepPlaying.value {

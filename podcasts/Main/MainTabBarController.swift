@@ -72,6 +72,9 @@ class MainTabBarController: UITabBarController, NavigationProtocol {
         })
     }
 
+    private var miniPlayerBottomConstraint: NSLayoutConstraint?
+    private var isMiniPlayerAnchoredToTabBar = false
+
     private var isShowingErrorToast = false
     private var dismissErrorWorkItem: DispatchWorkItem?
 
@@ -84,11 +87,8 @@ class MainTabBarController: UITabBarController, NavigationProtocol {
             if let scene = controller.view.window?.windowScene {
                 Theme.systemIsDark = (scene.traitCollection.userInterfaceStyle == .dark)
             }
-            controller.fixTarBarTraitCollectionOnIpadForiOS18()
             controller.fireSystemThemeMayHaveChanged()
         }
-
-        fixTarBarTraitCollectionOnIpadForiOS18()
 
         pcTabs = [.podcasts, .filter, .discover, .upNext, .profile]
 
@@ -144,6 +144,7 @@ class MainTabBarController: UITabBarController, NavigationProtocol {
         observeWhatsNewFeed()
 
         observersForEndOfYearStats()
+        observersForPlayback2026()
         addBookmarkCreatedToastHandler()
         addBookmarkEnrichmentHandler()
         if FeatureFlag.displayErrorsOnPlayer.enabled {
@@ -248,22 +249,6 @@ class MainTabBarController: UITabBarController, NavigationProtocol {
         Settings.shouldShowInitialOnboardingFlow = false
     }
 
-    // TODO: This workaround is planned to be replaced later.
-    private func fixTarBarTraitCollectionOnIpadForiOS18() {
-        if #available(iOS 18.0, *),
-           UIDevice.current.userInterfaceIdiom == .pad {
-            traitOverrides.horizontalSizeClass = .compact
-            if let rootHorizontalSizeClass = view.window?.traitCollection.horizontalSizeClass {
-                tabBar.traitOverrides.horizontalSizeClass = rootHorizontalSizeClass
-                if let viewControllers {
-                    for vc in viewControllers {
-                        vc.traitOverrides.horizontalSizeClass = rootHorizontalSizeClass
-                    }
-                }
-            }
-        }
-    }
-
     @objc func themeDidChange() {
         updateTabBarColor()
         setNeedsStatusBarAppearanceUpdate()
@@ -281,16 +266,38 @@ class MainTabBarController: UITabBarController, NavigationProtocol {
             miniPlayer.loadViewIfNeeded()
         } else {
             miniPlayer.view.translatesAutoresizingMaskIntoConstraints = false
-            view.insertSubview(miniPlayer.view, belowSubview: tabBar)
+            if tabBar.superview === view {
+                view.insertSubview(miniPlayer.view, belowSubview: tabBar)
+            } else {
+                view.addSubview(miniPlayer.view)
+            }
 
             NSLayoutConstraint.activate([
                 miniPlayer.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                miniPlayer.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-                miniPlayer.view.bottomAnchor.constraint(equalTo: tabBar.topAnchor)
+                miniPlayer.view.trailingAnchor.constraint(equalTo: view.trailingAnchor)
             ])
+            anchorMiniPlayerToBottom()
 
             miniPlayer.changeHeightTo(miniPlayer.desiredHeight())
         }
+    }
+
+    /// On iOS 18 the tab bar floats at the top on regular width and isn't part of this view's
+    /// hierarchy, so the mini player sits on the bottom safe area instead of on top of the tab bar.
+    private func anchorMiniPlayerToBottom() {
+        guard let miniPlayerView = NavigationManager.shared.miniPlayer?.view, miniPlayerView.superview === view else { return }
+        let anchorsToTabBar = tabBar.isDescendant(of: view)
+        guard miniPlayerBottomConstraint == nil || anchorsToTabBar != isMiniPlayerAnchoredToTabBar else { return }
+        miniPlayerBottomConstraint?.isActive = false
+        let bottomAnchor = anchorsToTabBar ? tabBar.topAnchor : view.safeAreaLayoutGuide.bottomAnchor
+        miniPlayerBottomConstraint = miniPlayerView.bottomAnchor.constraint(equalTo: bottomAnchor)
+        miniPlayerBottomConstraint?.isActive = true
+        isMiniPlayerAnchoredToTabBar = anchorsToTabBar
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        anchorMiniPlayerToBottom()
     }
 
     // MARK: - UITabBarDelegate
@@ -466,16 +473,24 @@ class MainTabBarController: UITabBarController, NavigationProtocol {
     }
 
     func navigateToProfile(row: ProfileViewController.TableRow? = nil, animated: Bool) {
-        switchToTab(.profile)
-        guard let navController = selectedViewController as? UINavigationController else {
-            return
+        navigateToProfile(row: row, source: nil, animated: animated)
+    }
+
+    func navigateToProfile(row: ProfileViewController.TableRow?, source: String?, animated: Bool) {
+        guard let miniPlayer = NavigationManager.shared.miniPlayer, miniPlayer.playerOpenState != .animating else { return }
+
+        miniPlayer.closeFullScreenPlayer { [weak self] in
+            guard let self, switchToTab(.profile),
+                  let navController = selectedViewController as? UINavigationController else {
+                return
+            }
+            navController.popToRootViewController(animated: animated && row == nil)
+            guard let profileViewController = navController.topViewController as? ProfileViewController,
+                let row else {
+                return
+            }
+            profileViewController.navigateToRow(row, source: source)
         }
-        navController.popToRootViewController(animated: animated)
-        guard let profileViewController = navController.topViewController as? ProfileViewController,
-            let row else {
-            return
-        }
-        profileViewController.navigateToRow(row)
     }
 
     func navigateToFilter(_ filter: EpisodeFilter?, animated: Bool) {
@@ -622,7 +637,7 @@ class MainTabBarController: UITabBarController, NavigationProtocol {
             navController.dismiss(animated: false)
         }
 
-        navController.popViewController(animated: false)
+        navController.popToRootViewController(animated: false)
         let settingViewController = SettingsViewController()
         navController.pushViewController(settingViewController, animated: row == nil)
 
@@ -1094,6 +1109,7 @@ private extension MainTabBarController {
         if isFirstAppearance {
             showWhatsNewIfNeeded()
             showEndOfYearPromptIfNeeded()
+            showPlayback2026SheetIfNeeded()
         }
 
         showInitialOnboardingIfNeeded()
@@ -1110,6 +1126,26 @@ private extension MainTabBarController {
         endOfYear.showPromptBasedOnState(in: self)
     }
 
+    func showPlayback2026SheetIfNeeded() {
+        Task {
+            guard await Playback2026.checkEligibility(), !isShowingWhatsNew, AnnouncementFlow.current == .none, !isInitialOnboardingPending else { return }
+
+            Playback2026.showSheetIfNeeded(in: self)
+        }
+    }
+
+    private var isInitialOnboardingPending: Bool {
+        let hasCompletedInitialOnboarding = Settings.shouldShowInitialOnboardingFlow == false && Settings.hasSeenInitialOnboardingBefore
+        return !SyncManager.isUserLoggedIn() && !hasCompletedInitialOnboarding
+    }
+
+    func observersForPlayback2026() {
+        NotificationCenter.default.addObserver(forName: .onboardingFlowDidDismiss, object: nil, queue: .main) { [weak self] _ in
+            guard let self, !Playback2026.startAfterSignInIfNeeded(from: self) else { return }
+            self.showPlayback2026SheetIfNeeded()
+        }
+    }
+
     func showWhatsNewIfNeeded() {
         guard let controller = view.window?.rootViewController else { return }
 
@@ -1124,11 +1160,11 @@ private extension MainTabBarController {
 
 extension MainTabBarController {
 
-    func showNotificationsPermissions() {
+    func showNotificationsPermissions(isNewAccount: Bool) {
         // Present inline so it beats the `.onboardingFlowDidDismiss` EOY prompt; skip only when
         // another flow is already presenting, since we can't stack on it.
         guard presentedViewController == nil else { return }
-        present(NotificationsPermissionsViewModel.makeController(), animated: true)
+        present(NotificationsPermissionsViewModel.makeController(isNewAccount: isNewAccount), animated: true)
     }
 }
 
@@ -1180,7 +1216,11 @@ extension MainTabBarController {
     /// The distance from the bottom of the window to the top of the tab bar or the mini player, whichever is higher.
     private var toastBottomInset: CGFloat {
         guard let window = view.window else { return 0 }
-        var top = tabBar.convert(tabBar.bounds, to: nil).minY
+        var top = window.bounds.height - window.safeAreaInsets.bottom
+        let tabBarTop = tabBar.convert(tabBar.bounds, to: nil).minY
+        if tabBarTop > window.bounds.midY {
+            top = min(top, tabBarTop)
+        }
         if let miniPlayerView = NavigationManager.shared.miniPlayer?.view, miniPlayerView.window != nil, !miniPlayerView.isHidden {
             let frame = miniPlayerView.convert(miniPlayerView.bounds, to: nil)
             if frame.height > 0 {

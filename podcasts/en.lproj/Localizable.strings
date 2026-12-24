@@ -13,6 +13,15 @@
 /* A common string used throughout the app. Accessibility hint to inform that the control dismisses the current window. */
 "accessibility_dismiss" = "Dismiss";
 
+/* Accessibility label for the button that follows a podcast, used in lists where several podcasts each have a Follow button. '%1$@' is a placeholder for the podcast title. */
+"accessibility_follow_podcast" = "Follow %1$@";
+
+/* Accessibility label for the button on a podcast the user already follows, used in lists where several podcasts each have this button. '%1$@' is a placeholder for the podcast title. */
+"accessibility_unfollow_podcast" = "Unfollow %1$@";
+
+/* Accessibility label for the button that removes an item from the Recent searches list. '%1$@' is a placeholder for the search term, or the podcast or episode title. */
+"accessibility_remove_recent_search" = "Remove %1$@ from recent searches";
+
 /* An accessibility label to direct the user tap to get access to filter details. */
 "accessibility_hide_filter_details" = "Tap to hide filter details";
 
@@ -24,6 +33,24 @@
 
 /* A common string used throughout the app. Accessibility hint to inform that the control opens a menu for more options. */
 "accessibility_more_actions" = "More actions";
+
+/* Accessibility label for the mini player's artwork, which opens the full size player */
+"accessibility_mini_player" = "Player";
+
+/* Accessibility hint for the mini player's artwork. Tapping it opens the full size player */
+"accessibility_mini_player_hint" = "Tap to open full size player";
+
+/* Accessibility label for the button that closes the full size player */
+"accessibility_close_player" = "Close player";
+
+/* Accessibility label for the button that opens the Up Next queue from the player */
+"accessibility_up_next_list" = "Up Next List";
+
+/* Accessibility label for the large podcast artwork shown in the full size player */
+"accessibility_podcast_artwork" = "Podcast Artwork";
+
+/* Accessibility label for the button that opens the actions menu for the episodes on the podcast page */
+"accessibility_episode_actions" = "Episode Actions";
 
 /* A common string used throughout the app. An accessibility label to inform the user the completed percentage of a given task. '%1$@' is a placeholder for the localized spelled out number for Voice Over */
 "accessibility_percent_complete_format" = "%1$@ percent completed";
@@ -574,6 +601,9 @@
 /* Prompt to allow the user to manually change the regional information for the Discover tab. '%1$@' is a placeholder for the current region. */
 "discover_change_region" = "Change Region, currently %1$@";
 
+/* Accessibility label for the X button next to the selected category pill on Discover. Clears the selected category so all categories are shown again. */
+"discover_clear_category" = "Clear Category";
+
 /* Badge used to mark featured podcasts. */
 "discover_featured" = "Featured";
 
@@ -762,6 +792,12 @@
 
 /* Title used when displaying all episodes from a search. */
 "discover_all_episodes" = "All Episodes";
+
+/* Title of the Discover pill that opens the full list of podcast categories. */
+"discover_all_categories" = "All Categories";
+
+/* Header of the sheet that lets the user pick a podcast category on Discover. */
+"discover_select_a_category" = "Select a Category";
 
 /* A common string used throughout the app. Confirmation text. */
 "done" = "Done";
@@ -1911,6 +1947,9 @@
 /* Informational message informing the user that no episodes are being displayed because they're all archived. '%1$@' is a placeholder for the number of episodes. */
 "podcast_archived_msg" = "All %1$@ episodes of this podcast have been archived";
 
+/* Informational message informing the user that no episodes are being displayed because the podcast's only episode is archived. This is the singular version of an accompanying plural format. */
+"podcast_archived_msg_singular" = "The only episode of this podcast has been archived";
+
 /* A common string used throughout the app. Displays the count of selected podcasts. '%1$@' is a placeholder for the number of podcasts, the value will be more than one. */
 "podcast_count_plural_format" = "%1$@ podcasts";
 
@@ -2093,6 +2132,18 @@
 
 /* Title for the options to configure badge display options. */
 "podcasts_badges" = "Badges";
+
+/* Title for the option to show or hide podcasts the user has fully listened to on the Podcasts tab. */
+"podcasts_played_podcasts" = "Played Podcasts";
+
+/* Explains the Played Podcasts option, shown below its title. */
+"podcasts_played_podcasts_description" = "Hides podcasts with nothing left to listen to, where every episode is played or archived. They reappear when a new episode arrives.";
+
+/* Option to show podcasts the user has fully listened to on the Podcasts tab. */
+"podcasts_played_podcasts_show" = "Show";
+
+/* Option to hide podcasts the user has fully listened to on the Podcasts tab. */
+"podcasts_played_podcasts_hide" = "Hide";
 
 /* Prompt to enter the mode for reordering the podcasts grid. */
 "podcasts_edit" = "Edit Podcasts";
@@ -2489,10 +2540,10 @@
 "settings_auto_downloads_no_podcasts_selected" = "No Podcasts Selected";
 
 /* Label indicating the number of selected podcasts. '%1$@' is a placeholder for the number of podcasts selected. */
-"settings_auto_downloads_podcasts_selected_format" = "%1$@ podcasts selected";
+"settings_auto_downloads_podcasts_selected_format" = "%1$@ Podcasts Selected";
 
 /* Label indicating the number of selected podcasts. This is the singular form for an accompanying plural option. */
-"settings_auto_downloads_podcasts_selected_singular" = "1 podcast selected";
+"settings_auto_downloads_podcasts_selected_singular" = "1 Podcast Selected";
 
 /* Subtitle explaining the toggle to auto download the top episodes of a filter. */
 "settings_auto_downloads_subtitle_filters" = "Download the top episodes in a filter.";
@@ -2666,7 +2717,7 @@
 "settings_general_play_back_actions" = "Extra Playback Actions";
 
 /* Subtitle explaining the toggle to modify what controls are available on the lock screen. */
-"settings_general_play_back_actions_subtitle" = "Adds a star option to your phone lock screen.";
+"settings_general_play_back_actions_subtitle_device" = "Adds a star option to your lock screen.";
 
 /* Section header for the general settings that are more player related. */
 "settings_general_player_header" = "PLAYER";
@@ -2878,8 +2929,8 @@
 /* Section header for information about storage space used. */
 "settings_storage_usage" = "USAGE";
 
-/* Footer note on the Storage & Data Use screen explaining why iOS may report higher storage than the app does. */
-"settings_storage_usage_footer" = "This may differ from the storage shown in your iPhone Settings. iOS manages cached data automatically and frees it up when needed.";
+/* Footer note on the Storage & Data Use screen explaining why the system may report higher storage than the app does. '%1$@' is a placeholder for the device model name, e.g. 'iPhone' or 'iPad'. */
+"settings_storage_usage_footer_device" = "This may differ from the storage shown in your %1$@ Settings. Your device manages cached data automatically and frees it up when needed.";
 
 /* Title for the settings screen */
 "settings_title" = "Podcast Settings";
@@ -2981,7 +3032,7 @@
 "settings_status_refresh_service_description" = "The service used to find new episodes.";
 
 /* Failure message for a service check. */
-"settings_status_service_ad_blocker_help_singular" = "The most common cause is that you have an ad-blocker configured on your phone or network. You’ll need to unblock the domain %1$@";
+"settings_status_service_ad_blocker_help_singular_device" = "The most common cause is that you have an ad-blocker configured on your device or network. You’ll need to unblock the domain %1$@";
 
 /* Title for the service being checked, in this case, the Pocket Cast's Account Service. */
 "settings_status_account_service" = "Account Service";
@@ -3002,7 +3053,7 @@
 "settings_status_host_description" = "Podcast authors host episode files in various hosting providers not managed by Pocket Casts.";
 
 /* Failure message for the podcast host check. */
-"settings_status_host_failure_message" = "The most common cause is that you have an ad-blocker configured on your phone or network. You’ll need to unblock this domain to download podcasts. Please note Pocket Casts doesn’t host or choose where podcasts are hosted, that’s up to the author of the show and is out of our control.";
+"settings_status_host_failure_message_device" = "The most common cause is that you have an ad-blocker configured on your device or network. You’ll need to unblock this domain to download podcasts. Please note Pocket Casts doesn’t host or choose where podcasts are hosted, that’s up to the author of the show and is out of our control.";
 
 /* Title of the Troubleshooting screen, reachable from the Help & Feedback "more" menu. */
 "troubleshooting_title" = "Troubleshooting";
@@ -3208,11 +3259,32 @@
 /* Label indicating which account is not signed in. */
 "signed_out" = "Not Signed In";
 
+/* Description of the Extend Sleep Timer app intent. */
+"siri_shortcut_extend_sleep_timer_description" = "Extends the sleep timer by a chosen number of minutes.";
+
 /* Siri shortcut phrase for increasing the sleep timer by a specified amount.*/
 "siri_shortcut_extend_sleep_timer_five_min" = "Extend sleep timer by 5 minutes";
 
 /* Siri shortcut title for increasing the sleep timer by a specified amount. '%1$@' is the placeholder for the time specified amount or time. */
 "siri_shortcut_extend_sleep_timer" = "Set sleep timer to %1$@";
+
+/* Error shown when the extend sleep timer App Intent is given a number of minutes outside the supported range. */
+"siri_shortcut_extend_sleep_timer_invalid_minutes_error" = "The number of minutes must be between 1 and 300.";
+
+/* Title for the number of minutes parameter in the extend sleep timer App Intent. */
+"siri_shortcut_extend_sleep_timer_minutes_title" = "Minutes";
+
+/* Error shown when the extend sleep timer App Intent runs while no sleep timer is active. */
+"siri_shortcut_extend_sleep_timer_no_active_timer_error" = "There’s no active sleep timer to extend.";
+
+/* Summary for the App Intent that extends the sleep timer. ${minutes} is the number of minutes to add. Keep the ${minutes} placeholder unchanged. */
+"siri_shortcut_extend_sleep_timer_parameter_summary" = "Extend Sleep Timer by ${minutes} mins";
+
+/* Description for the App Intent that marks the current episode as played. */
+"siri_shortcut_mark_as_played_description" = "Marks the current Pocket Casts episode as played.";
+
+/* Error shown when the Mark as Played App Intent cannot find the current episode. */
+"siri_shortcut_mark_as_played_no_episode_error" = "There’s no current episode to mark as played.";
 
 /* Siri shortcut title for marking the current episode as played */
 "siri_shortcut_mark_as_played_title" = "Mark Current Episode as Played";
@@ -3223,14 +3295,26 @@
 /* Siri shortcut title and phrase for having siri skip to the next chapter of a podcast */
 "siri_shortcut_next_chapter" = "Next chapter";
 
+/* Description for the App Intent that skips to the next chapter. */
+"siri_shortcut_next_chapter_description" = "Skips to the next chapter in Pocket Casts.";
+
+/* Error shown when the Next Chapter App Intent cannot skip to another chapter. */
+"siri_shortcut_next_chapter_unavailable_error" = "Unable to skip to the next chapter.";
+
 /* Siri shortcut invocation phrase for opening a specified filter. '%1$@' is the placeholder for the specified filter. */
 "siri_shortcut_open_filter_phrase" = "Open %1$@";
+
+/* Description of the Pause Playback app intent. */
+"siri_shortcut_pause_playback_description" = "Pauses playback in Pocket Casts.";
 
 /* Siri shortcut title for pausing the current episode */
 "siri_shortcut_pause_title" = "Pause Current Episode";
 
 /* Siri shortcut invocation phrase for pausing the current episode */
 "siri_shortcut_pause_phrase" = "Pause";
+
+/* Error shown when the Pause shortcut runs while nothing is playing */
+"siri_shortcut_pause_playback_nothing_playing_error" = "Nothing is playing.";
 
 /* Siri shortcut title for playing all episodes of a particular filter */
 "siri_shortcut_play_all_title" = "Playing all episodes";
@@ -3247,17 +3331,35 @@
 /* Siri shortcut invocation phrase for playing the specified podcast. '%1$@' is a placeholder for the name of the podcast */
 "siri_shortcut_play_podcast_phrase" = "Play %1$@";
 
+/* Description for the App Intent that plays a suggested episode. */
+"siri_shortcut_play_suggested_description" = "Plays a suggested episode in Pocket Casts.";
+
 /* Siri shortcut suggested title for playing a suggested podcast */
 "siri_shortcut_play_suggested_podcast_suggested_title" = "Surprise Me!";
 
 /* Siri shortcut title for playing a suggested podcast */
 "siri_shortcut_play_suggested_podcast_title" = "Playing a suggested episode";
 
+/* Title of the Play Suggested App Intent shown in the Shortcuts app */
+"siri_shortcut_play_suggested_intent_title" = "Play a Suggested Episode";
+
 /* Siri shortcut phrase title for playing a suggested podcast */
 "siri_shortcut_play_suggested_podcast_phrase" = "Play a suggested episode";
 
+/* Error shown when no suggested episode can be played. */
+"siri_shortcut_play_suggested_unavailable_error" = "A suggested episode isn’t available right now.";
+
+/* Description for the App Intent that plays the next episode in Up Next. */
+"siri_shortcut_play_up_next_description" = "Plays the first episode in the Pocket Casts Up Next queue.";
+
+/* Error shown when Play Up Next runs without another episode in the queue. */
+"siri_shortcut_play_up_next_no_episode_error" = "There’s no next episode in Up Next.";
+
 /* Siri shortcut title for playing the next episode in the queue */
 "siri_shortcut_play_up_next_title" = "Playing next episode";
+
+/* Title of the Play Up Next App Intent shown in the Shortcuts app */
+"siri_shortcut_play_up_next_intent_title" = "Play Next Episode";
 
 /* Siri shortcut invocation phrase for playing the next episode in the queue. */
 "siri_shortcut_play_up_next_phrase" = "Up Next";
@@ -3265,8 +3367,23 @@
 /* Siri shortcut title and phrase for having siri skip to the previous chapter of a podcast */
 "siri_shortcut_previous_chapter" = "Previous chapter";
 
+/* Description for the App Intent that skips to the previous chapter. */
+"siri_shortcut_previous_chapter_description" = "Skips to the previous chapter in Pocket Casts.";
+
+/* Error shown when the Previous Chapter App Intent cannot skip to another chapter. */
+"siri_shortcut_previous_chapter_unavailable_error" = "Unable to skip to the previous chapter.";
+
+/* Description for the App Intent that resumes playback. */
+"siri_shortcut_resume_playback_description" = "Resumes playback in Pocket Casts.";
+
+/* Error shown when Resume Playback runs without a current episode. */
+"siri_shortcut_resume_playback_no_episode_error" = "There’s no episode to resume.";
+
 /* Siri shortcut title for resuming the current episode */
 "siri_shortcut_resume_title" = "Resuming Current Episode";
+
+/* Title of the Resume App Intent shown in the Shortcuts app */
+"siri_shortcut_resume_intent_title" = "Resume Current Episode";
 
 /* Siri shortcut invocation phrase for resuming the current episode */
 "siri_shortcut_resume_phrase" = "Resume";
@@ -3429,6 +3546,12 @@
 
 /* Menu option to open details on available podcast supporter contribution options. */
 "supporter_contributions" = "Supporter Contributions";
+
+/* Message on the Supporter Contributions screen, shown when the account has no supporter contributions. */
+"supporter_contributions_empty_message" = "Podcasts you support with a paid contribution will show up here.";
+
+/* Title on the Supporter Contributions screen, shown when the account has no supporter contributions. */
+"supporter_contributions_empty_title" = "No supporter contributions";
 
 /* Subtitle to prompt the user to review their supports contribution details for more information. */
 "supporter_contributions_subtitle" = "Check contributions for details";
@@ -3730,9 +3853,6 @@
 /* The description for the Pocket Casts Newsletter */
 "pocket_casts_newsletter_description" = "Receive news, app updates, themed playlists, interviews, and more.";
 
-/* The heading shown for the Pocket Casts Newsletter */
-"pocket_casts_welcome_newsletter_title" = "Get the Newsletter";
-
 /* Title for page one of the 7.20 what's new dialog. */
 "whats_new_page_one_title_7_20" = "Folders";
 
@@ -3953,8 +4073,23 @@
 /* Pricing terms explaining that the user will have a discount in the first period then will pay full price, %1$@ is the full price, %2$@ the discount duration, %3$@ the date the user will pay full price */
 "pricing_terms_after_discount" = "Recurring payments at %1$@ after %2$@ (%3$@)";
 
-/* Subscription pricing format, %1$@ is the price, %2$@ is the subscription period */
-"subscription_frequency_pricing_format" = "%1$@ per %2$@";
+/* Title for a button that lets the user purchase a subscription with a discount offer, %1$@ is the localized discount percentage (50%) */
+"discount_offer_claim_button" = "Claim %1$@ off";
+
+/* Badge shown on the upgrade screen header when a limited time discount offer is available */
+"discount_offer_limited_time_badge" = "Limited time offer";
+
+/* Title of the upgrade screen when a discount offer is available, %1$@ is the localized discount percentage (50%), %2$@ is the subscription plan name (Plus or Patron), %3$@ is the localized offer duration with the number spelled out (one year) */
+"discount_offer_upgrade_title" = "%1$@ off %2$@ for %3$@";
+
+/* Badge shown on a subscription product with a discount offer, %1$@ is the localized discount percentage (50%) */
+"discount_offer_product_badge" = "%1$@ off";
+
+/* Discounted product price. The text between ~ characters is shown with a strikethrough and the ~ characters must be kept. %1$@ is the full price ($39.99), %2$@ is the discounted price ($19.99), %3$@ is the localized offer duration (1 year) */
+"discount_offer_period_price" = "~%1$@~ %2$@ for %3$@";
+
+/* Description of a discount offer on a subscription, %1$@ is the localized discount percentage (50%), %2$@ is the localized offer duration (1 year) */
+"discount_offer_description" = "%1$@ off for %2$@";
 
 /* Monthly pricing format, %1$@ is the price */
 "plus_monthly_frequency_pricing_format" = "%1$@ per month";
@@ -4261,29 +4396,8 @@
 /* Subtitle when displaying the user episode completion rate, all in lowercase. */
 "eoy_year_completion_rate" = "completion rate";
 
-/* Title of the view displayed after a user successfully upgrades to plus */
-"welcome_plus_title" = "Thank you, now let's get you listening!";
-
-/* Title of the view displayed after a user successfully creates an account */
-"welcome_new_account_title" = "Welcome, now let's get you listening!";
-
-/* Title of a section informing the user they can import their podcasts from another app */
-"welcome_import_title" = "Import your podcasts";
-
-/* Description of a section informing the user they can import their podcasts from another app */
-"welcome_import_description" = "Coming from another app? Bring your podcasts with you.";
-
 /* Title of a button prompting the user to import their podcasts */
 "welcome_import_button" = "Import Podcasts";
-
-/* Title of a section informing the user they can find new podcasts in the discover section */
-"welcome_discover_title" = "Discover something new";
-
-/* Description of a section informing the user they can find new podcasts in the discover section */
-"welcome_discover_description" = "Find under-the-radar and trending podcasts in our hand-curated Discover page.";
-
-/* Title of a button prompting the user find new podcasts in discover */
-"welcome_discover_button" = "Find My Next Podcast";
 
 /* Label that informs the user they have a free account */
 "account_details_free_account" = "Free Account";
@@ -4348,17 +4462,11 @@
 /* Label of a button on the login landing view that lets the user sign up for an account using their email address */
 "login_landing_sign_up_with_email" = "Sign up with email";
 
-/* Title of the plus marketing view */
-"plus_marketing_title" = "Everything you love about Pocket Casts, plus more";
-
 /* Subtitle of the plus marketing view */
 "plus_marketing_subtitle" = "Get access to exclusive features and customisation options";
 
 /* Title of the button that informs the user they can unlock all the features in plus */
 "plus_button_title_unlock_all" = "Unlock All Features";
-
-/* Title of a label informing the user they can cancel their subscription at any time */
-"plus_cancel_terms" = "Can be canceled at any time";
 
 /* Title of a view that informs the user what will happen if they cancel their subscription */
 "cancel_confirm_title" = "Things you should know before you cancel";
@@ -4518,6 +4626,12 @@
 
 /* The body of an alert message asking the user if they want to continue with deleting the selected bookmarks */
 "bookmark_delete_warning_body" = "Are you sure you want to delete these bookmarks, there’s no way to undo it!";
+
+/* The title of an alert message asking the user if they want to continue with deleting a single bookmark */
+"bookmark_delete_warning_title_singular" = "Delete Bookmark?";
+
+/* The body of an alert message asking the user if they want to continue with deleting a single bookmark */
+"bookmark_delete_warning_body_singular" = "Are you sure you want to delete this bookmark, there’s no way to undo it!";
 
 /* The default title to use for a bookmark */
 "bookmark_default_title" = "Bookmark";
@@ -4796,7 +4910,7 @@
 "auto_restart_sleep_timer_description" = "If on, the sleep timer will restart automatically if you play an episode within 5 minutes after the last pause.";
 
 /* Description of the option to shake to restart sleep timer */
-"shake_to_restart_sleep_timer_description" = "If on, the sleep timer will restart when you shake your phone.";
+"shake_to_restart_sleep_timer_description_device" = "If on, the sleep timer will restart when you shake your device.";
 
 /* Title of a screen that display Folders history */
 "folders_history" = "Folders History";
@@ -4952,105 +5066,6 @@
 /* Title of the Transcript excerpt in Episode detail */
 "view_transcript" = "View Transcript";
 
-/* Upgrade Experiment Paywall button title */
-"upgrade_experiment_paywall_button" = "Get Pocket Casts Plus";
-
-/* Upgrade Experiment message informing the user that they have been granted a limited free membership. '%1$@' is a placeholder for a localized string for the free time period. */
-"upgrade_experiment_free_membership_format" = "Free %1$@ Plus trial";
-
-/* Upgrade Experiment message informing the user that they have been granted 50% discount. */
-"upgrade_experiment_discount_yearly_membership" = "Save 50%% off your first year";
-
-/* Upgrade Experiment - Features Variation: Desktop feature card title*/
-"plus_feature_card_title_desktop" = "Desktop and web apps";
-
-/* Upgrade Experiment - Features Variation: Folders feature card title*/
-"plus_feature_card_title_folders" = "Folders";
-
-/* Upgrade Experiment - Features Variation: Bokmarks feature card title*/
-"plus_feature_card_title_bookmarks" = "Bookmarks";
-
-/* Upgrade Experiment - Features Variation: Wear OS feature card title*/
-"plus_feature_card_title_wear_os" = "Apple Watch and Wear OS playback";
-
-/* Upgrade Experiment - Features Variation: Slumber Studio feature card title*/
-"plus_feature_card_title_slumber_studio" = "Dream with Slumber Studios";
-
-/* Upgrade Experiment - Features Variation: Storage feature card title*/
-"plus_feature_card_title_storage" = "20 GB of storage";
-
-/* Upgrade Experiment - Features Variation: Extra feature card title*/
-"plus_feature_card_title_extra_themes" = "Extra themes and icons";
-
-/* Upgrade Experiment - Features Variation: Desktop feature card text*/
-"plus_feature_card_text_desktop" = "Listen in more places with our Windows, macOS and Web apps.";
-
-/* Upgrade Experiment - Features Variation: Folders feature card text*/
-"plus_feature_card_text_folders" = "Organize your podcasts in folders, and keep them in sync across all your devices.";
-
-/* Upgrade Experiment - Features Variation: Bokmarks feature card text*/
-"plus_feature_card_text_bookmarks" = "Save your favorite bits from any episode and go back to them.";
-
-/* Upgrade Experiment - Features Variation: Wear OS feature card text*/
-"plus_feature_card_text_wear_os" = "Ditch the phone and go for a run.";
-
-/* Upgrade Experiment - Features Variation: Slumber Studio feature card text*/
-"plus_feature_card_text_slumber_studio" = "Get 1 year of premium content from Slumber Studios.";
-
-/* Upgrade Experiment - Features Variation: Storage feature card text*/
-"plus_feature_card_text_storage" = "Upload your audio files to cloud storage and have them available everywhere.";
-
-/* Upgrade Experiment - Features Variation: Extra feature card text*/
-"plus_feature_card_text_extra_themes" = "Fly your true colors. Exclusive icons and themes for our subscribers.";
-
-/* Upgrade Experiment - Reviews Variation: Screen title*/
-"upgrade_experiment_reviews_title" = "Quite simply the best way to listen to podcasts";
-
-/* Upgrade Experiment - Reviews Variation: Screen text*/
-"upgrade_experiment_reviews_text" = "See why people have upgraded to Plus";
-
-/* Upgrade Experiment - Reviews Variation: Title for the button that redirects the user to the AppStore page */
-"upgrade_experiment_reviews_app_store_button" = "See all reviews in the App Store";
-
-/* Upgrade Experiment - Reviews Variation: the text that represents the avg stars rating and the number of reviews. The %1$@ placeholder indicates the avg rating, like 4.3. The %2$@ placeholder indicates the abbreviated number of reviews, like 5.7K. */
-"upgrade_experiment_reviews_app_store_info" = "%1$@ Rating (%2$@K Reviews)";
-
-/* Upgrade Experiment - Reviews Variation: title for Review card 0 */
-"upgrade_experiment_reviews_review_title_0" = "Best Podcast App By FAR";
-
-/* Upgrade Experiment - Reviews Variation: text for Review card 0 */
-"upgrade_experiment_reviews_review_text_0" = "I've been a long time user and the amount of functionality and customization you get with the free version is astounding. I love that it syncs across devices so I can start listening on my phone and then pick up on an Alexa device. It's my recommendation for anyone who listens to podcasts. Also love the stats!";
-
-/* Upgrade Experiment - Reviews Variation: title for Review card 1 */
-"upgrade_experiment_reviews_review_title_1" = "The essential podcast app";
-
-/* Upgrade Experiment - Reviews Variation: text for Review card 1 */
-"upgrade_experiment_reviews_review_text_1" = "8 years of excellence and continuous improvement";
-
-/* Upgrade Experiment - Reviews Variation: title for Review card 2 */
-"upgrade_experiment_reviews_review_title_2" = "Best podcasat app out there";
-
-/* Upgrade Experiment - Reviews Variation: text for Review card 2 */
-"upgrade_experiment_reviews_review_text_2" = "I've been a Pocket Casts user since 2017.\n\nThis is hands down the best app to listen to podcasts. It's feature rich and actively developed. There have been some complaints about the Ul change but I haven't really noticed it too much.\n\nThis app can be as simple or difficult to use as you'd like it to be. So either let it be a plug and play or set up skip outro and intro timers and any other little feature you want to enable.";
-
-/* Upgrade Experiment - Reviews Variation: title for Review card 3 */
-"upgrade_experiment_reviews_review_title_3" = "Fantastic app";
-
-/* Upgrade Experiment - Reviews Variation: text for Review card 3 */
-"upgrade_experiment_reviews_review_text_3" = "The sync function is magic. Don't know what special magic this app has going on but it's better than any other app l've used.";
-
-/* Upgrade Experiment - Reviews Variation: title for Review card 4 */
-"upgrade_experiment_reviews_review_title_4" = "Works great and easy to find or add new pods";
-
-/* Upgrade Experiment - Reviews Variation: text for Review card 4 */
-"upgrade_experiment_reviews_review_text_4" = "Been using this app for 6 years or better, started on android and now l've been on iOS for almost a year. Works the same on both platforms. Easy to find new podcasts to listen to, very nice Ul, can add podcasts by rss feed url too. The watch app is functional, but I mostly use for my play/pause. Sign in with an account to sync across devices but no requirement to do so.";
-
-/* Upgrade Experiment - Reviews Variation: title for Review card 5 */
-"upgrade_experiment_reviews_review_title_5" = "Go-To Podcast App";
-
-/* Upgrade Experiment - Reviews Variation: text for Review card 5 */
-"upgrade_experiment_reviews_review_text_5" = "PC has been my go-to for years. l've tried other podcast apps and always come back to PC for their simplicity, Ul and support. Definitely worth checking it out, especially if you have grown tired of your current podcast app.";
-
 /* Clips - Title to show in What's New screen announcing the Clips feature */
 "clips_whats_new_title" = "Clip sharing available now!";
 
@@ -5074,9 +5089,6 @@
 
 /* A Voice Over label used to identify the container for the shareable media options. This contains different image and video sizes such as "large, medium, small" as well as the "audio" format */
 "clips_shareable_media_item_a11y_label" = "%1$@ format %2$@ of %3$@";
-
-/* Referrals - Tip Title. '%1$@' is a placeholder for the number of referrals passes available to share*/
-"referrals_tip_title" = "You have %1$@ passes to share";
 
 /* Referrals - Tip Message '%1$@' is a placeholder for the duration of free period on the Plus subscription*/
 "referrals_tip_message" = "Gift %1$@ of Pocket Casts Plus!";
@@ -5162,27 +5174,6 @@
 /* A title shown on a button to open information about the Podcast Ratings feature */
 "learn_about_ratings" = "Learn about ratings";
 
-/* Paywall header for when the view is presented from the folder source */
-"paywall_dynamic_headline_folder" = "Organize your podcasts with Pocket Casts Plus, and more";
-
-/* Paywall header for when the view is presented from the Up Next Shuffle source */
-"paywall_dynamic_headline_up_next_shuffle" = "Shuffle your episodes with Pocket Casts Plus, and more";
-
-/* Paywall header for when the view is presented from the themes source */
-"paywall_dynamic_headline_themes" = "Get exclusive themes with Pocket Casts Plus, and more";
-
-/* Paywall header for when the view is presented from the watch source */
-"paywall_dynamic_headline_watch" = "Listen from your watch with Pocket Casts Plus, and more";
-
-/* Paywall header for when the view is presented from the icons source */
-"paywall_dynamic_headline_icons" = "Get exclusive app icons with Pocket Casts Plus, and more";
-
-/* Paywall header for when the view is presented from the files source */
-"paywall_dynamic_headline_files" = "Upload your files with Pocket Casts Plus, and more";
-
-/* Paywall header for when the view is presented from the banner ad source */
-"paywall_dynamic_headline_banner_ad" = "Say goodbye to banner ads and more with Pocket Casts Plus";
-
 /* Up Next Shuffle Announcement sheet title*/
 "up_next_shuffle_announcement_title" = "Introducing Shuffle";
 
@@ -5194,6 +5185,9 @@
 
 /* Toast message displayed when the user enables the Up Next Shuffle option */
 "up_next_shuffle_toast_message" = "Shuffle is on. Episodes will play in random order.";
+
+/* Accessibility label for the Up Next Shuffle button, which plays the queued episodes in random order */
+"up_next_shuffle_button" = "Shuffle";
 
 /* Title shown at the top of the Up Next sort options picker */
 "up_next_sort_title" = "Sort Up Next";
@@ -6044,6 +6038,18 @@
 /// Label of the Playback 2025 call to action buton
 "playback_2025_view_year" = "View My Playback 2025";
 
+/* Title of the Playback 2026 banner in the Profile tab. %1$@ is the feature name, Playback 2026, which stays in English in every language. */
+"playback_2026_banner_title" = "%1$@ is here!";
+
+/// Description of the Playback 2026 banner in the Profile tab
+"playback_2026_banner_description" = "Discover your listening stats, which kind of listener you are, and more.";
+
+/// Description in the Playback 2026 announcement sheet
+"playback_2026_sheet_description" = "What you listened to. The podcasts you loved. And what sets you apart as a listener. Your year in Pocket Casts is here.";
+
+/* Label of the call to action button in the Playback 2026 announcement sheet. %1$@ is the feature name, Playback 2026, which stays in English in every language. */
+"playback_2026_sheet_button" = "View My %1$@";
+
 /// Label of the Playback 2025 call to action buton
 "playback_2025_intro_message" = "Your year in podcasts, wrapped and ready to relive";
 
@@ -6447,6 +6453,12 @@
 
 /* tv starred episodes empty subtitle */
 "tv_starred_empty_subtitle" = "Star episodes to keep them handy, and they'll show up here";
+
+/* tv files empty title — shown on the Files screen when the user has no uploaded files */
+"tv_files_empty_title" = "No files";
+
+/* tv files empty subtitle — shown on the Files screen when the user has no uploaded files */
+"tv_files_empty_subtitle" = "Files you upload to Pocket Casts from your phone or the web will show up here";
 
 /* tv listening history empty title */
 "tv_history_empty_title" = "No listening history";

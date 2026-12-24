@@ -34,10 +34,12 @@ struct EpisodeRow: View {
     @ViewBuilder
     private var thumbnail: some View {
         if showEpisodeNotesImage {
-            EpisodeArtworkView(model: EpisodeArtworkViewModel(episode: model.episode, size: .list, showEpisodeNotesImage: showEpisodeNotesImage))
+            EpisodeArtworkView(episode: model.episode, size: .list, showEpisodeNotesImage: showEpisodeNotesImage)
         } else {
             if let uuid = model.podcastUuid {
                 PodcastImage(uuid: uuid, size: .list)
+            } else if model.episode is UserEpisode {
+                EpisodeArtworkView(episode: model.episode, size: .list, showEpisodeNotesImage: false)
             } else {
                 Image(ImageResource.pcLogo)
                    .accessibilityHidden(true)

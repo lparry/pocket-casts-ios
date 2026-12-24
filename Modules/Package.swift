@@ -36,7 +36,6 @@ let package = Package(
         .package(url: "https://github.com/airbnb/lottie-ios.git", from: "4.4.0"),
         .package(url: "https://github.com/ra1028/DifferenceKit", from: "1.2.0"),
         .package(url: "https://github.com/krisk/fuse-swift", from: "1.4.0"),
-        .package(url: "https://github.com/shiftyjelly/SwipeCellKit", from: "2.7.6"),
         .package(url: "https://github.com/Automattic/Automattic-Tracks-iOS", exact: "4.3.0"),
         .package(url: "https://github.com/firebase/firebase-ios-sdk.git", from: "10.23.0"),
         .package(url: "https://github.com/google/GoogleSignIn-iOS", from: "7.1.0"),
@@ -48,6 +47,7 @@ let package = Package(
         .package(url: "https://github.com/ksemianov/WrappingHStack", from: "0.2.0"),
         .package(url: "https://github.com/Automattic/pocket-casts-ios-fingerprint", branch: "trunk"),
         .package(url: "https://github.com/scinfu/SwiftSoup.git", from: "2.7.0"),
+        .package(url: "https://github.com/Automattic/pocket-casts-client-dependencies", .upToNextMinor(from: "0.4.5")),
     ],
     targets: XcodeSupport.targets + [
         .target(
@@ -206,11 +206,9 @@ enum XcodeSupport {
                     .product(name: "Lottie", package: "lottie-ios"),
                     .product(name: "DifferenceKit", package: "DifferenceKit"),
                     .product(name: "Fuse", package: "fuse-swift"),
-                    .product(name: "SwipeCellKit", package: "SwipeCellKit"),
                     .product(name: "AutomatticEncryptedLogs", package: "Automattic-Tracks-iOS"),
                     .product(name: "AutomatticTracks", package: "Automattic-Tracks-iOS"),
                     .product(name: "FirebaseAnalyticsWithoutAdIdSupport", package: "firebase-ios-sdk"),
-                    .product(name: "FirebasePerformance", package: "firebase-ios-sdk"),
                     .product(name: "FirebaseRemoteConfig", package: "firebase-ios-sdk"),
                     .product(name: "GoogleSignIn", package: "GoogleSignIn-iOS"),
                     .product(name: "Agrume", package: "Agrume"),
@@ -220,6 +218,7 @@ enum XcodeSupport {
                     .product(name: "GoogleCast", package: "google-cast"),
                     .product(name: "WrappingHStack", package: "WrappingHStack"),
                     .product(name: "Fingerprint", package: "pocket-casts-ios-fingerprint"),
+                    .product(name: "PlaybackKit", package: "pocket-casts-client-dependencies"),
                     "EndOfYear",
                     "AEXML",
                     "MNAVChapters",
@@ -261,9 +260,7 @@ enum XcodeSupport {
             ),
             .xcodeTarget(
                 XcodeTargetNames.notificationExtension,
-                dependencies: [
-                    "PocketCastsServer",
-                ]
+                dependencies: []
             ),
             .xcodeTarget(
                 XcodeTargetNames.podcastsIntents,

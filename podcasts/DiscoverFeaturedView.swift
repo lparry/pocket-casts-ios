@@ -6,9 +6,9 @@ import UIKit
 class DiscoverFeaturedView: ThemeableView {
 
     static let baseHeight: CGFloat = 182
-    static var scaledHeight: CGFloat {
+    static func scaledHeight(compatibleWith traitCollection: UITraitCollection? = nil) -> CGFloat {
         let metric = UIFontMetrics(forTextStyle: .title1)
-        return max(baseHeight, metric.scaledValue(for: DiscoverFeaturedView.baseHeight))
+        return max(baseHeight, metric.scaledValue(for: DiscoverFeaturedView.baseHeight, compatibleWith: traitCollection))
     }
 
     @IBOutlet var contentView: UIView!
@@ -116,10 +116,13 @@ class DiscoverFeaturedView: ThemeableView {
         if let title = discoverPodcast.title?.localized {
             if isExplicit {
                 podcastTitle.attributedText = ExplicitBadgeHelper.attributedTitle(title, font: podcastTitle.font)
+                podcastTitle.accessibilityLabel = ExplicitBadgeHelper.accessibilityTitle(title)
             } else {
                 podcastTitle.text = title
+                podcastTitle.accessibilityLabel = nil
             }
         }
+        subscribeButton.setFollowAccessibilityLabels(podcastTitle: discoverPodcast.title?.localized)
 
         if let author = discoverPodcast.author {
             podcastAuthor.text = author
@@ -140,6 +143,7 @@ class DiscoverFeaturedView: ThemeableView {
         if let title = discoverPodcast.title?.localized {
             podcastTitle.text = title
         }
+        subscribeButton.setFollowAccessibilityLabels(podcastTitle: discoverPodcast.title?.localized)
 
         if let author = discoverPodcast.author {
             podcastAuthor.text = author

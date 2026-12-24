@@ -163,18 +163,6 @@ class NowPlayingViewModel: Identifiable {
         return podcast?.title ?? ""
     }
 
-    var displayInfo: String {
-        return episode?.displayableInfo() ?? ""
-    }
-
-    var displayDate: String {
-        return episode?.shortPublishedDate() ?? ""
-    }
-
-    var displayDuration: String {
-        return episode?.displayableDuration ?? ""
-    }
-
     var displayImageData: Data? {
         return imageData
     }
@@ -263,11 +251,11 @@ class NowPlayingViewModel: Identifiable {
     }
 
     var isTrimSilenceAvailable: Bool {
-        return playbackManager.silenceRemovalAvailable()
+        return playbackManager.isSilenceRemovalAvailable
     }
 
     var isVolumeBoostAvailable: Bool {
-        return playbackManager.volumeBoostAvailable()
+        return playbackManager.isVolumeBoostAvailable
     }
 
     var maxPlaybackSpeed: Double {

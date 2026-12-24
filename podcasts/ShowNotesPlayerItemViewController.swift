@@ -45,6 +45,15 @@ class ShowNotesPlayerItemViewController: PlayerItemViewController, @preconcurren
 
     private var showNotesWebView: WKWebView!
     private var safariViewController: SFSafariViewController?
+    private var webViewInsetConstraints: [NSLayoutConstraint] = []
+
+    /// Moves the show notes in from both sides.
+    var webViewHorizontalInset: CGFloat = 0 {
+        didSet {
+            webViewInsetConstraints.first?.constant = webViewHorizontalInset
+            webViewInsetConstraints.last?.constant = -webViewHorizontalInset
+        }
+    }
 
     @IBOutlet var showNotesHolderView: UIView!
     @IBOutlet var loadingIndicator: UIActivityIndicatorView!
@@ -57,15 +66,22 @@ class ShowNotesPlayerItemViewController: PlayerItemViewController, @preconcurren
     }
 
     private var episode: Episode?
+    private var chipsStack: UIStackView?
+    private let topFadeMask = CAGradientLayer()
+    private let topFadeHeight: CGFloat = 40
+    private var contentOffsetObservation: NSKeyValueObservation?
 
     override func viewDidLoad() {
         super.viewDidLoad()
+
+        setupChipsStack()
 
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: ShowNotesPlayerItemViewController, _) in
             controller.updateSize()
         }
 
         setupWebView()
+        setupTopFade()
         updateColors()
         updateSize()
     }
@@ -75,7 +91,14 @@ class ShowNotesPlayerItemViewController: PlayerItemViewController, @preconcurren
 
         showNotesWebView.translatesAutoresizingMaskIntoConstraints = false
         showNotesHolderView.addSubview(showNotesWebView)
-        showNotesWebView.anchorToAllSidesOf(view: showNotesHolderView)
+        webViewInsetConstraints = [
+            showNotesWebView.leadingAnchor.constraint(equalTo: showNotesHolderView.leadingAnchor, constant: webViewHorizontalInset),
+            showNotesWebView.trailingAnchor.constraint(equalTo: showNotesHolderView.trailingAnchor, constant: -webViewHorizontalInset)
+        ]
+        NSLayoutConstraint.activate(webViewInsetConstraints + [
+            showNotesWebView.topAnchor.constraint(equalTo: showNotesHolderView.topAnchor),
+            showNotesWebView.bottomAnchor.constraint(equalTo: showNotesHolderView.bottomAnchor)
+        ])
 
         showNotesWebView.scrollView.indicatorStyle = .white
         showNotesWebView.allowsLinkPreview = true
@@ -87,6 +110,11 @@ class ShowNotesPlayerItemViewController: PlayerItemViewController, @preconcurren
         showNotesWebView.isOpaque = false
         showNotesWebView.backgroundColor = UIColor.clear
         showNotesWebView.scrollView.backgroundColor = UIColor.clear
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        updateTopFade()
     }
 
     override func willBeAddedToPlayer() {
@@ -134,12 +162,38 @@ class ShowNotesPlayerItemViewController: PlayerItemViewController, @preconcurren
     }
 
     private func updateColors() {
-        view.backgroundColor = PlayerColorHelper.playerBackgroundColor01()
+        view.backgroundColor = usesLargeScreenStyle ? .clear : PlayerColorHelper.playerBackgroundColor01()
         episodeTitle.textColor = ThemeColor.playerContrast01()
         dateImageView.tintColor = ThemeColor.playerContrast02()
         durationImageView.tintColor = ThemeColor.playerContrast02()
         duration.textColor = AppTheme.colorForStyle(.playerContrast02)
         publishedDate.textColor = AppTheme.colorForStyle(.playerContrast02)
+    }
+
+    // MARK: - Top fade
+
+    private func setupTopFade() {
+        view.layer.mask = topFadeMask
+        contentOffsetObservation = showNotesScrollView.observe(\.contentOffset) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                self?.updateTopFade()
+            }
+        }
+    }
+
+    private func updateTopFade() {
+        let height = view.bounds.height
+        guard height > 0 else { return }
+
+        let progress = min(max(showNotesScrollView.contentOffset.y / topFadeHeight, 0), 1)
+        let opacities: [CGFloat] = [0, 0.16, 0.5, 0.84, 1]
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        topFadeMask.frame = view.bounds
+        topFadeMask.colors = opacities.map { UIColor.black.withAlphaComponent(1 - progress * (1 - $0)).cgColor }
+        topFadeMask.locations = opacities.indices.map { NSNumber(value: Double(topFadeHeight / height) * Double($0) / Double(opacities.count - 1)) }
+        CATransaction.commit()
     }
 
     // MARK: - Show Notes
@@ -266,10 +320,39 @@ class ShowNotesPlayerItemViewController: PlayerItemViewController, @preconcurren
 
     // MARK: - Dynamic type
 
+    private func setupChipsStack() {
+        guard let row = dateImageView.superview else { return }
+
+        let dateChip = UIStackView(arrangedSubviews: [dateImageView, publishedDate])
+        let durationChip = UIStackView(arrangedSubviews: [durationImageView, duration])
+        for chip in [dateChip, durationChip] {
+            chip.spacing = 6
+            chip.alignment = .center
+        }
+
+        let chipsStack = UIStackView(arrangedSubviews: [dateChip, durationChip])
+        chipsStack.spacing = 14
+        chipsStack.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(chipsStack)
+        NSLayoutConstraint.activate([
+            chipsStack.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 20),
+            chipsStack.trailingAnchor.constraint(lessThanOrEqualTo: row.trailingAnchor, constant: -20),
+            chipsStack.topAnchor.constraint(equalTo: row.topAnchor),
+            chipsStack.bottomAnchor.constraint(equalTo: row.bottomAnchor)
+        ])
+        self.chipsStack = chipsStack
+    }
+
     private func updateSize() {
         let metric = UIFontMetrics(forTextStyle: .largeTitle)
         let size = max(metric.scaledValue(for: 24), 24)
         durationImageView.updateSizeConstraints(to: size)
         dateImageView.updateSizeConstraints(to: size)
+
+        let isStacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        chipsStack?.axis = isStacked ? .vertical : .horizontal
+        chipsStack?.alignment = isStacked ? .leading : .fill
+        publishedDate.numberOfLines = isStacked ? 0 : 1
+        duration.numberOfLines = isStacked ? 0 : 1
     }
 }

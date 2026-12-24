@@ -2,7 +2,7 @@ import PocketCastsDataModel
 import PocketCastsUtils
 import UIKit
 
-class UpNextNowPlayingCell: ThemeableCell {
+class UpNextNowPlayingCell: ThemeableListCell {
     override var themeOverride: Theme.ThemeType? {
         didSet {
             super.updateColor()
@@ -55,11 +55,33 @@ class UpNextNowPlayingCell: ThemeableCell {
 
     @IBOutlet var progressViewWidthConstraint: NSLayoutConstraint!
 
-    private var episode: BaseEpisode? = nil
+    @IBOutlet private var dateLeadingToArtworkConstraint: NSLayoutConstraint!
+    @IBOutlet private var dateTopToBackgroundConstraint: NSLayoutConstraint!
+    @IBOutlet private var artworkCenterYConstraint: NSLayoutConstraint!
+    @IBOutlet private var animationLeadingToTitleConstraint: NSLayoutConstraint!
+    @IBOutlet private var disclosureCenterYConstraint: NSLayoutConstraint!
 
-    override func awakeFromNib() {
-        super.awakeFromNib()
-        style = .primaryUi04
+    private lazy var stackedConstraints: [NSLayoutConstraint] = [
+        dateLabel.leadingAnchor.constraint(equalTo: roundedBackgroundView.leadingAnchor, constant: 12),
+        dateLabel.trailingAnchor.constraint(equalTo: roundedBackgroundView.trailingAnchor, constant: -12),
+        dateLabel.topAnchor.constraint(equalTo: podcastImage.bottomAnchor, constant: 8),
+        podcastImage.topAnchor.constraint(equalTo: roundedBackgroundView.topAnchor, constant: 10),
+        disclosureImageView.centerYAnchor.constraint(equalTo: podcastImage.centerYAnchor)
+    ]
+
+    private lazy var sideBySideConstraints: [NSLayoutConstraint] = [
+        dateLeadingToArtworkConstraint,
+        dateTopToBackgroundConstraint,
+        artworkCenterYConstraint,
+        animationLeadingToTitleConstraint,
+        disclosureCenterYConstraint
+    ]
+
+    private var episode: BaseEpisode? = nil
+    private var progressWidthReference: CGFloat = 0
+
+    override func contentDidLoad() {
+        style = .primaryUi02
 
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: UpNextNowPlayingCell, _) in
             view.updateSize()
@@ -108,7 +130,7 @@ class UpNextNowPlayingCell: ThemeableCell {
 
         if let episode {
             duration = episode.duration
-            currentTime = PlaybackManager.shared.currentTime()
+            currentTime = PlaybackManager.shared.currentTime
         }
         else {
             duration = 1
@@ -121,7 +143,8 @@ class UpNextNowPlayingCell: ThemeableCell {
         timeRemainingLabel.text = L10n.queueTimeRemaining(TimeFormatter.shared.multipleUnitFormattedShortTime(time: remaining))
 
         let percentageLapsed = CGFloat(currentTime / duration)
-        progressViewWidthConstraint.constant = percentageLapsed * roundedBackgroundView.frame.width
+        progressWidthReference = roundedBackgroundView.frame.width
+        progressViewWidthConstraint.constant = percentageLapsed * progressWidthReference
 
         playingAnimationView.animating = PlaybackManager.shared.isPlaying
 
@@ -138,7 +161,19 @@ class UpNextNowPlayingCell: ThemeableCell {
         playingAnimationView.animating = PlaybackManager.shared.isPlaying
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        contentView.layoutIfNeeded()
+
+        if progressWidthReference != roundedBackgroundView.frame.width {
+            progressUpdated(animated: false)
+        }
+    }
+
     override func prepareForReuse() {
+        super.prepareForReuse()
+
+        progressWidthReference = 0
         progressViewWidthConstraint.constant = 0
         playingAnimationView.animating = false
     }
@@ -148,12 +183,7 @@ class UpNextNowPlayingCell: ThemeableCell {
 
         let activeTheme = themeOverride ?? Theme.shared.activeTheme
 
-        // Rounded background
-        if activeTheme.isDark {
-            roundedBackgroundView.style = .playerContrast06
-        } else {
-            roundedBackgroundView.style = activeTheme == .contrastLight ? .primaryUi05 : .primaryUi02
-        }
+        roundedBackgroundView.style = activeTheme == .rosé ? .primaryUi02Active : .primaryField01
 
         // Progress view
         if activeTheme == .rosé {
@@ -257,7 +287,24 @@ class UpNextNowPlayingCell: ThemeableCell {
 
         updateDownloadStatus()
 
-        episodeTitle.updateNumberOfLines(regular: 1, accessibility: 3)
-        dateLabel.updateNumberOfLines(regular: 1, accessibility: 2)
+        let isAccessibilitySize = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        episodeTitle.numberOfLines = isAccessibilitySize ? 3 : 1
+        dateLabel.numberOfLines = isAccessibilitySize ? 2 : 1
+
+        updateLayout()
+        invalidateIntrinsicContentSize()
+    }
+
+    private func updateLayout() {
+        let stacked = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
+        guard stackedConstraints.first?.isActive != stacked else { return }
+
+        if stacked {
+            NSLayoutConstraint.deactivate(sideBySideConstraints)
+            NSLayoutConstraint.activate(stackedConstraints)
+        } else {
+            NSLayoutConstraint.deactivate(stackedConstraints)
+            NSLayoutConstraint.activate(sideBySideConstraints)
+        }
     }
 }

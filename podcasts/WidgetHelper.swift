@@ -129,10 +129,10 @@ class WidgetHelper {
         let episodeTitle = episode.title ?? ""
         var duration = episode.duration
         var isPlaying = false
-        let currentTime = PlaybackManager.shared.currentTime()
+        let currentTime = PlaybackManager.shared.currentTime
 
         if episode.uuid == PlaybackManager.shared.currentEpisode?.uuid, currentTime.isFinite {
-            duration = duration - currentTime
+            duration = max(0, duration - currentTime)
             isPlaying = PlaybackManager.shared.isPlaying
         }
         let podcastColor: UIColor = ColorManager.backgroundColor(forPodcastUuid: episode.parentIdentifier())

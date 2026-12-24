@@ -1,4 +1,5 @@
 import PocketCastsDataModel
+import PocketCastsServer
 import PocketCastsUtils
 import UIKit
 import SwiftUI
@@ -12,6 +13,7 @@ class FolderViewController: PCViewController {
 
     var folder: Folder
     var podcasts: [Podcast] = []
+    var playedPodcastUuids: Set<String> = []
 
     let gridHelper = GridHelper()
 
@@ -67,6 +69,14 @@ class FolderViewController: PCViewController {
 
         addCustomObserver(Constants.Notifications.podcastUpdated, selector: #selector(reloadFolder))
         addCustomObserver(Constants.Notifications.folderChanged, selector: #selector(reloadFolder))
+        if FeatureFlag.hidePlayedPodcasts.enabled {
+            addCustomObserver(Constants.Notifications.episodePlayStatusChanged, selector: #selector(reloadFolder))
+            addCustomObserver(Constants.Notifications.episodeArchiveStatusChanged, selector: #selector(reloadFolder))
+            addCustomObserver(Constants.Notifications.manyEpisodesChanged, selector: #selector(reloadFolder))
+            addCustomObserver(Constants.Notifications.playbackEnded, selector: #selector(reloadFolder))
+            addCustomObserver(ServerNotifications.podcastsRefreshed, selector: #selector(reloadFolderFromBackgroundNotification))
+            addCustomObserver(ServerNotifications.syncCompleted, selector: #selector(reloadFolderFromBackgroundNotification))
+        }
         addCustomObserver(Constants.Notifications.miniPlayerDidAppear, selector: #selector(miniPlayerStatusDidChange))
         addCustomObserver(Constants.Notifications.miniPlayerDidDisappear, selector: #selector(miniPlayerStatusDidChange))
 
@@ -113,6 +123,12 @@ class FolderViewController: PCViewController {
         reloadPodcasts()
 
         updateNavTintColor()
+    }
+
+    @objc private func reloadFolderFromBackgroundNotification() {
+        DispatchQueue.main.async { [weak self] in
+            self?.reloadFolder()
+        }
     }
 
     @objc private func folderOptionsTapped(_ sender: UIBarButtonItem) {
@@ -234,6 +250,7 @@ class FolderViewController: PCViewController {
     // TODO: change this to be diff based and see if we can use the new iOS diffable stuff
     private func reloadPodcasts() {
         podcasts = DataManager.shared.allPodcastsInFolder(folder: folder)
+        playedPodcastUuids = Settings.hiddenPodcastUuids()
 
         let badgeType = Settings.podcastBadgeType
         // load the required badge information if the supplied badge type needs it
@@ -254,14 +271,13 @@ class FolderViewController: PCViewController {
 
         mainGrid.reloadData()
 
-        let shouldShowEmpty = podcasts.isEmpty
-        refreshContentUnavailable(shouldShow: shouldShowEmpty)
+        setNeedsUpdateContentUnavailableConfiguration()
     }
 
-    private func refreshContentUnavailable(shouldShow: Bool) {
+    override func updateContentUnavailableConfiguration(using state: UIContentUnavailableConfigurationState) {
         var config: UIContentConfiguration?
 
-        if shouldShow {
+        if podcasts.isEmpty {
             let title = L10n.folderEmptyTitle
             let message = L10n.folderEmptyDescription
             config = ContentUnavailableConfiguration.emptyState(title: title, message: message, icon: { Image("folder-empty") }, actions: [

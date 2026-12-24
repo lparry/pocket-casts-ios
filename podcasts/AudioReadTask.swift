@@ -64,12 +64,12 @@ class AudioReadTask {
             let framePosition = framePositionForTime(playPositionHint).framePosition
             currentFramePosition = framePosition
             try SJCommonUtils.catchException {
-                if framePosition < audioFile.length {
+                if framePosition < frameCount {
                     FileLog.shared.addMessage("Setting framePosition to \(framePosition) for file: \(audioFile.url.lastPathComponent)")
                     audioFile.framePosition = framePosition
                 } else {
-                    FileLog.shared.addMessage("Attempted to seek past EOF: \(framePosition) >= \(audioFile.length), file: \(audioFile.url.lastPathComponent)")
-                    audioFile.framePosition = max(0, audioFile.length - 1)
+                    FileLog.shared.addMessage("Attempted to seek past EOF: \(framePosition) >= \(frameCount), file: \(audioFile.url.lastPathComponent)")
+                    audioFile.framePosition = max(0, frameCount - 1)
                 }
             }
         }
@@ -354,7 +354,7 @@ class AudioReadTask {
 
     private func scheduleForPlayback(buffer: BufferedAudio) {
         // the play task will signal us when it needs more buffer, but it will keep signalling as long as the buffer is low, so keep calling wait until we get below the high point
-        while !cancelled.value, bufferManager.bufferLength() >= bufferManager.highBufferPoint {
+        while !cancelled.value, bufferManager.bufferLength >= bufferManager.highBufferPoint {
             bufferManager.bufferSemaphore.wait()
         }
 
@@ -403,7 +403,7 @@ class AudioReadTask {
     private func framePositionForTime(_ time: TimeInterval) -> (framePosition: Int64, passedEndOfFile: Bool) {
         let totalFrames = Double(cachedFrameCount)
         let totalSeconds = totalFrames / audioFile.fileFormat.sampleRate
-        let percentSeek = time / totalSeconds
+        let percentSeek = max(0, time) / totalSeconds
 
         return (Int64(totalFrames * percentSeek), percentSeek >= 1)
     }

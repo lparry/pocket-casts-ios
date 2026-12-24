@@ -77,9 +77,13 @@ class DiscoverPodcastTableCell: ThemeableCell {
         let isExplicit = discoverPodcast.isExplicit ?? false
         if isExplicit {
             podcastTitle.attributedText = ExplicitBadgeHelper.attributedTitle(title, font: podcastTitle.font)
+            podcastTitle.accessibilityLabel = ExplicitBadgeHelper.accessibilityTitle(title)
         } else {
             podcastTitle.text = title
+            podcastTitle.accessibilityLabel = nil
         }
+
+        subscribeButton.setFollowAccessibilityLabels(podcastTitle: title)
 
         podcastAuthor.text = discoverPodcast.author
         itemNumber.text = (number > 0) ? String(number) : nil
@@ -116,9 +120,9 @@ class DiscoverPodcastTableCell: ThemeableCell {
     }
 
     @IBAction func subscribeTapped(_ sender: AnyObject) {
-        subscribeButton.currentlyOn = true
+        guard !subscribeButton.currentlyOn, let discoverPodcast else { return }
 
-        guard let discoverPodcast else { return }
+        subscribeButton.currentlyOn = true
 
         if discoverPodcast.iTunesOnly() {
             ServerPodcastManager.shared.subscribeFromItunesId(Int(discoverPodcast.iTunesId!)!, completion: nil)
@@ -163,14 +167,14 @@ class DiscoverPodcastTableCell: ThemeableCell {
 
     func updateSize() {
         let metric = UIFontMetrics(forTextStyle: .largeTitle)
-        let imageSize = max(52, metric.scaledValue(for: 52))
+        let imageSize = max(52, metric.scaledValue(for: 52, compatibleWith: traitCollection))
 
         podcastImage.updateSizeConstraints(to: imageSize)
 
-        let iconSize = max(24, metric.scaledValue(for: 24))
+        let iconSize = max(24, metric.scaledValue(for: 24, compatibleWith: traitCollection))
         subscribeButton.updateSizeConstraints(to: iconSize)
 
-        podcastImageLeadingConstraint.constant = max(32, metric.scaledValue(for: 32))
+        podcastImageLeadingConstraint.constant = max(32, metric.scaledValue(for: 32, compatibleWith: traitCollection))
 
         podcastTitle.updateNumberOfLines(regular: 1, accessibility: 3)
         podcastAuthor.updateNumberOfLines(regular: 1, accessibility: 3)

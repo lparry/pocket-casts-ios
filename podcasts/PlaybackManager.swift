@@ -158,44 +158,77 @@ class PlaybackManager: ServerPlaybackDelegate {
     var isPlaying: Bool {
         if aboutToPlay.value { return true }
 
-        return player?.playing() ?? false
+        return player?.isPlaying ?? false
     }
 
     var isBuffering: Bool {
-        player?.buffering() ?? false
+        player?.isBuffering ?? false
     }
 
-    func futureBufferAvailable() -> TimeInterval {
-        player?.futureBufferAvailable() ?? 0
+    var futureBufferAvailable: TimeInterval {
+        player?.futureBufferAvailable ?? 0
     }
 
     func recordUpNextUserInteraction() {
         queue.recordUpNextUserInteraction()
     }
 
-    func load(episode: BaseEpisode, autoPlay: Bool, overrideUpNext: Bool, saveCurrentEpisode: Bool = true, completion: (() -> Void)? = nil) {
+    func load(
+        episode: BaseEpisode,
+        autoPlay: Bool,
+        overrideUpNext: Bool,
+        saveCurrentEpisode: Bool = true,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
         FileLog.shared.addMessage("Loading \(episode.displayableTitle()) with UUID \(episode.uuid) autoPlay \(autoPlay) overrideUpNext: \(overrideUpNext)")
 
         // if the user has built an Up Next list, preserve that but make this the currently playing episode
         if !overrideUpNext, queue.upNextCount() > 0, let currEpisode = currentEpisode, currEpisode.uuid != episode.uuid {
-            switchTo(episodeToPlay: episode, autoPlay: autoPlay, completion: completion)
+            switchTo(episodeToPlay: episode, autoPlay: autoPlay, completion: completion, failure: failure)
 
             return
         }
 
-        performLoad(episode: episode, autoPlay: autoPlay, overrideUpNext: overrideUpNext, saveCurrentEpisode: saveCurrentEpisode, completion: completion)
+        performLoad(
+            episode: episode,
+            autoPlay: autoPlay,
+            overrideUpNext: overrideUpNext,
+            saveCurrentEpisode: saveCurrentEpisode,
+            completion: completion,
+            failure: failure
+        )
     }
 
-    private func switchTo(episodeToPlay: BaseEpisode, autoPlay: Bool, completion: (() -> Void)? = nil) {
+    private func switchTo(
+        episodeToPlay: BaseEpisode,
+        autoPlay: Bool,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
         cancelUpdateTimer()
 
-        performLoad(episode: episodeToPlay, autoPlay: autoPlay, overrideUpNext: false, saveCurrentEpisode: false, completion: completion)
+        performLoad(
+            episode: episodeToPlay,
+            autoPlay: autoPlay,
+            overrideUpNext: false,
+            saveCurrentEpisode: false,
+            completion: completion,
+            failure: failure
+        )
 
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.playbackTrackChanged)
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.upNextQueueChanged)
     }
 
-    private func performLoad(episode: BaseEpisode, autoPlay: Bool, overrideUpNext: Bool, saveCurrentEpisode: Bool, completion: (() -> Void)?) {
+    private func performLoad(
+        episode: BaseEpisode,
+        autoPlay: Bool,
+        overrideUpNext: Bool,
+        saveCurrentEpisode: Bool,
+        completion: (() -> Void)?,
+        failure: (() -> Void)?
+    ) {
         let episodeIsChanging = episode.uuid != currentEpisode?.uuid
 
         // A new episode shouldn't inherit the previous one's "watch downloaded video" choice.
@@ -243,7 +276,7 @@ class PlaybackManager: ServerPlaybackDelegate {
 
         if autoPlay {
             NotificationCenter.postOnMainThread(notification: Constants.Notifications.playbackStarting)
-            play(completion: completion)
+            play(completion: completion, failure: failure)
 
             checkIfStreamBufferRequired(episode: episode, effects: effects)
         } else if episodeIsChanging {
@@ -251,9 +284,22 @@ class PlaybackManager: ServerPlaybackDelegate {
         }
     }
 
+    @MainActor
+    func loadAndPlay(episode: BaseEpisode, overrideUpNext: Bool) async -> Bool {
+        await withCheckedContinuation { continuation in
+            load(
+                episode: episode,
+                autoPlay: true,
+                overrideUpNext: overrideUpNext,
+                completion: { continuation.resume(returning: true) },
+                failure: { continuation.resume(returning: false) }
+            )
+        }
+    }
+
     func loadCurrentEpisode() {
         guard let currEpisode = currentEpisode else { return }
-        if playerSwitchRequired() {
+        if playerSwitchRequired {
             load(episode: currEpisode, autoPlay: false, overrideUpNext: false)
         }
         if !haveCalledPlayerLoad {
@@ -283,8 +329,11 @@ class PlaybackManager: ServerPlaybackDelegate {
         })
     }
 
-    func play(completion: (() -> Void)? = nil, userInitiated: Bool = true) {
-        guard let currEpisode = currentEpisode else { return }
+    func play(completion: (() -> Void)? = nil, failure: (() -> Void)? = nil, userInitiated: Bool = true) {
+        guard let currEpisode = currentEpisode else {
+            failure?()
+            return
+        }
 
         FileLog.shared.addMessage("PlaybackManager Play \(currEpisode.title ?? "unknown episode") userInitiated: \(userInitiated)")
 
@@ -294,7 +343,7 @@ class PlaybackManager: ServerPlaybackDelegate {
 
         aboutToPlay.value = true
 
-        if playerSwitchRequired() {
+        if playerSwitchRequired {
             load(episode: currEpisode, autoPlay: false, overrideUpNext: false)
         }
         if !haveCalledPlayerLoad {
@@ -318,12 +367,43 @@ class PlaybackManager: ServerPlaybackDelegate {
                 if shouldReportSourceResolved {
                     self.hasReportedSourceResolved.value = false
                 }
+                failure?()
                 return
             }
 
-            self.player?.play {
-                completion?()
+            guard let player = self.player else {
+                self.aboutToPlay.value = false
+                if shouldReportSourceResolved {
+                    self.hasReportedSourceResolved.value = false
+                }
+                failure?()
+                return
             }
+
+            let playbackFailed: () -> Void = {
+                Task { @MainActor in
+                    self.aboutToPlay.value = false
+                    if shouldReportSourceResolved {
+                        self.hasReportedSourceResolved.value = false
+                    }
+                    failure?()
+                }
+            }
+
+            #if !os(watchOS) && !os(tvOS)
+            if let effectsPlayer = player as? EffectsPlayer {
+                effectsPlayer.play(
+                    completion: completion,
+                    failure: playbackFailed,
+                    fallbackCompletion: completion,
+                    fallbackFailure: failure
+                )
+            } else {
+                player.play(completion: completion, failure: playbackFailed)
+            }
+            #else
+            player.play(completion: completion, failure: playbackFailed)
+            #endif
             self.startUpdateTimer()
             self.updateCommandCenterSkipTimes(addTarget: false)
             self.updateExtraActions()
@@ -385,7 +465,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     }
 
     var isReadyToPlay: Bool {
-        player?.isReadyToPlay() ?? false
+        player?.isReadyToPlay ?? false
     }
 
     func skipBack() {
@@ -395,7 +475,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     private func skipBack(amount: TimeInterval) {
         analyticsPlaybackHelper.skipBack()
 
-        let currPos = currentTime()
+        let currPos = currentTime
         let backTime = max(currPos - amount, 0)
         seekTo(time: backTime, seekHint: .back)
     }
@@ -407,37 +487,58 @@ class PlaybackManager: ServerPlaybackDelegate {
     private func skipForward(amount: TimeInterval) {
         analyticsPlaybackHelper.skipForward()
 
-        let forwardTime = min(currentTime() + amount, duration())
+        let forwardTime = min(currentTime + amount, duration)
         seekTo(time: forwardTime)
 
         StatsManager.shared.addSkippedTime(amount)
     }
 
-    func skipToPreviousChapter(startPlaybackAfterSkip: Bool = false) {
-        guard let previousChapter = chapterManager.previousVisibleChapter() else { return }
+    func skipToPreviousChapter(
+        startPlaybackAfterSkip: Bool = false,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
+        guard let previousChapter = chapterManager.previousVisibleChapter() else {
+            failure?()
+            return
+        }
 
-        if abs(currentChapters().index - previousChapter.index) > 1 {
+        if abs(currentChapters.index - previousChapter.index) > 1 {
             trackChapterSkipped()
         }
 
-        seekTo(time: ceil(previousChapter.startTime.seconds), startPlaybackAfterSeek: startPlaybackAfterSkip)
+        seekTo(
+            time: ceil(previousChapter.startTime.seconds),
+            startPlaybackAfterSeek: startPlaybackAfterSkip,
+            completion: completion,
+            failure: failure
+        )
     }
 
-    func skipToNextChapter(startPlaybackAfterSkip: Bool = false) {
+    func skipToNextChapter(
+        startPlaybackAfterSkip: Bool = false,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
         guard let nextChapter = chapterManager.nextVisiblePlayableChapter() else {
             // If there are no more chapters to play, we skip to the end of the last chapter
             // We do that because for some episodes the last chapter might not necessarily
             // be the end of the episode. So we don't make this assumption here and respect
             // whatever the producer set.
-            skipToEndOfLastChapter()
+            skipToEndOfLastChapter(completion: completion, failure: failure)
             return
         }
 
-        if abs(currentChapters().index - nextChapter.index) > 1 {
+        if abs(currentChapters.index - nextChapter.index) > 1 {
             trackChapterSkipped()
         }
 
-        seekTo(time: ceil(nextChapter.startTime.seconds), startPlaybackAfterSeek: startPlaybackAfterSkip)
+        seekTo(
+            time: ceil(nextChapter.startTime.seconds),
+            startPlaybackAfterSeek: startPlaybackAfterSkip,
+            completion: completion,
+            failure: failure
+        )
     }
 
     func skipToChapter(_ chapter: ChapterInfo, startPlaybackAfterSkip: Bool = false) {
@@ -447,11 +548,11 @@ class PlaybackManager: ServerPlaybackDelegate {
     /// The chapter the next/previous skip controls would move to. Exposed so
     /// callers can resolve a generated chapter's true playback position via
     /// fingerprinting before seeking (see `GeneratedChapterSeeker`).
-    func nextPlayableChapter() -> ChapterInfo? {
+    var nextPlayableChapter: ChapterInfo? {
         chapterManager.nextVisiblePlayableChapter()
     }
 
-    func previousPlayableChapter() -> ChapterInfo? {
+    var previousPlayableChapter: ChapterInfo? {
         chapterManager.previousVisibleChapter()
     }
 
@@ -460,15 +561,18 @@ class PlaybackManager: ServerPlaybackDelegate {
     /// generated-chapter seek path preserves parity with
     /// `skipToNextChapter`/`skipToPreviousChapter`, which it routes around.
     func trackChapterSkippedIfNeeded(to chapter: ChapterInfo) {
-        if abs(currentChapters().index - chapter.index) > 1 {
+        if abs(currentChapters.index - chapter.index) > 1 {
             trackChapterSkipped()
         }
     }
 
-    func skipToEndOfLastChapter() {
-        if let lastChapter = chapterManager.lastChapter {
-            seekTo(time: ceil(lastChapter.startTime.seconds) + lastChapter.duration)
+    func skipToEndOfLastChapter(completion: (() -> Void)? = nil, failure: (() -> Void)? = nil) {
+        guard let lastChapter = chapterManager.lastChapter else {
+            failure?()
+            return
         }
+
+        seekTo(time: ceil(lastChapter.startTime.seconds) + lastChapter.duration, completion: completion, failure: failure)
     }
 
     func chapterCount(onlyPlayable: Bool = false) -> Int {
@@ -498,7 +602,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         chapterManager.playableChapterAt(index: index)
     }
 
-    func currentChapters() -> Chapters {
+    var currentChapters: Chapters {
         chapterManager.currentChapters
     }
 
@@ -512,7 +616,7 @@ class PlaybackManager: ServerPlaybackDelegate {
 
     func playableChaptersUpdated() {
         // Check if current chapter still needs to be played
-        if currentChapters().visibleChapter?.isPlayable() == false {
+        if currentChapters.visibleChapter?.isPlayable() == false {
             skipToNextChapter()
         }
     }
@@ -520,8 +624,8 @@ class PlaybackManager: ServerPlaybackDelegate {
     private func checkForChapterChange() {
         guard let episodeUuid = currentEpisode?.uuid else { return }
 
-        if chapterManager.haveTriedToParseChaptersFor(episodeUuid: episodeUuid), chapterManager.updateCurrentChapter(time: currentTime()) {
-            if currentChapters().visibleChapter?.isPlayable() == false {
+        if chapterManager.haveTriedToParseChaptersFor(episodeUuid: episodeUuid), chapterManager.updateCurrentChapter(time: currentTime) {
+            if currentChapters.visibleChapter?.isPlayable() == false {
                 skipToNextChapter()
                 trackChapterSkipped()
             } else {
@@ -535,8 +639,21 @@ class PlaybackManager: ServerPlaybackDelegate {
         seekingTo != PlaybackManager.notSeeking
     }
 
-    func seekTo(time: TimeInterval, startPlaybackAfterSeek: Bool = false, seekHint: SeekHint? = nil) {
-        seekTo(time: time, syncChanges: SyncManager.isUserLoggedIn(), startPlaybackAfterSeek: startPlaybackAfterSeek, seekHint: seekHint)
+    func seekTo(
+        time: TimeInterval,
+        startPlaybackAfterSeek: Bool = false,
+        seekHint: SeekHint? = nil,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
+        seekTo(
+            time: time,
+            syncChanges: SyncManager.isUserLoggedIn(),
+            startPlaybackAfterSeek: startPlaybackAfterSeek,
+            seekHint: seekHint,
+            completion: completion,
+            failure: failure
+        )
     }
 
     func seekToFromSync(time: TimeInterval, syncChanges: Bool, startPlaybackAfterSeek: Bool) {
@@ -548,11 +665,22 @@ class PlaybackManager: ServerPlaybackDelegate {
         case back
     }
 
-    func seekTo(time: TimeInterval, syncChanges: Bool, startPlaybackAfterSeek: Bool = false, seekHint: SeekHint? = nil) {
-        guard let playingEpisode = currentEpisode else { return } // nothing to actually seek
+    func seekTo(
+        time: TimeInterval,
+        syncChanges: Bool,
+        startPlaybackAfterSeek: Bool = false,
+        seekHint: SeekHint? = nil,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
+        guard let playingEpisode = currentEpisode else {
+            failure?()
+            return
+        }
 
         if seekHint == .back, !isValidSeek(time: time) {
             FileLog.shared.addMessage("aborting seek because it's moving forward from \(previousSeekTime ?? 0) to \(time)")
+            failure?()
             return
         }
 
@@ -565,9 +693,12 @@ class PlaybackManager: ServerPlaybackDelegate {
         seekingTo = time
         FileLog.shared.addMessage("seek to \(time) startPlaybackAfterSeek \(startPlaybackAfterSeek)")
 
-        if let player, player.isReadyToPlay() {
+        if let player, player.isReadyToPlay {
             player.seekTo(time, completion: { [weak self] () in
-                guard let strongSelf = self else { return }
+                guard let strongSelf = self else {
+                    failure?()
+                    return
+                }
 
                 strongSelf.seekingTo = PlaybackManager.notSeeking
 
@@ -577,12 +708,15 @@ class PlaybackManager: ServerPlaybackDelegate {
                 strongSelf.updateNowPlayingInfo()
 
                 if startPlaybackAfterSeek, !strongSelf.isPlaying {
-                    strongSelf.play()
+                    strongSelf.play(completion: completion, failure: failure)
+                } else {
+                    completion?()
                 }
-            })
+            }, failure: failure)
         } else {
             // the player isn't currently initialised, so just set this time directly on the episode, as long as it's not past the duration
-            if time >= 0, time <= playingEpisode.duration, time != playingEpisode.playedUpTo {
+            let isValidTime = time >= 0 && time <= playingEpisode.duration
+            if isValidTime, time != playingEpisode.playedUpTo {
                 DataManager.shared.saveEpisode(playedUpTo: time, episode: playingEpisode, updateSyncFlag: syncChanges)
 
                 seekingTo = PlaybackManager.notSeeking
@@ -595,7 +729,11 @@ class PlaybackManager: ServerPlaybackDelegate {
             }
 
             if startPlaybackAfterSeek, !isPlaying {
-                play(userInitiated: false)
+                play(completion: completion, failure: failure, userInitiated: false)
+            } else if isValidTime {
+                completion?()
+            } else {
+                failure?()
             }
         }
 
@@ -623,27 +761,27 @@ class PlaybackManager: ServerPlaybackDelegate {
         return true
     }
 
-    func currentTime() -> TimeInterval {
+    var currentTime: TimeInterval {
         guard let episode = currentEpisode else { return -1 }
 
-        if seekingTo >= 0, seekingTo <= duration(), !isPlaying { return seekingTo }
+        if seekingTo >= 0, seekingTo <= duration, !isPlaying { return seekingTo }
 
-        let playerTime = !aboutToPlay.value ? player?.currentTime() ?? 0 : 0
+        let playerTime = !aboutToPlay.value ? player?.currentTime ?? 0 : 0
 
         if playerTime <= 0 {
-            let startFromTime = startFromTimeForCurrentEpisode()
+            let startFromTime = startFromTimeForCurrentEpisode
             return episode.playedUpTo < 1 ? startFromTime : episode.playedUpTo
         }
 
         return playerTime
     }
 
-    func duration() -> TimeInterval {
+    var duration: TimeInterval {
         guard let currentEpisode else { return 0 }
 
         if let player, !aboutToPlay.value, !isBuffering {
             let episodeDuration = currentEpisode.duration
-            let playerDuration = player.duration()
+            let playerDuration = player.duration
             return (playerDuration > 0) ? playerDuration : episodeDuration
         }
 
@@ -710,16 +848,25 @@ class PlaybackManager: ServerPlaybackDelegate {
         queue.add(episode: episode, fireNotification: true, partOfBulkAdd: false, toTop: toTop)
     }
 
-    func removeIfPlayingOrQueued(episode: BaseEpisode?, fireNotification: Bool, saveCurrentEpisode: Bool = true, userInitiated: Bool = false) {
+    func removeIfPlayingOrQueued(
+        episode: BaseEpisode?,
+        fireNotification: Bool,
+        saveCurrentEpisode: Bool = true,
+        userInitiated: Bool = false,
+        autoPlay: Bool? = nil,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
         if userInitiated, let episode {
             AnalyticsEpisodeHelper.shared.episodeRemovedFromUpNext(episode: episode)
         }
         if let episode, isCurrentEpisode(uuid: episode.uuid) {
             autoplayIfNeeded()
             if queue.upNextCount() > 0 {
-                playNextEpisode(autoPlay: isPlaying)
+                playNextEpisode(autoPlay: autoPlay ?? isPlaying, completion: completion, failure: failure)
             } else {
                 endPlayback(saveCurrentEpisode: saveCurrentEpisode)
+                failure?()
             }
 
             return
@@ -727,6 +874,9 @@ class PlaybackManager: ServerPlaybackDelegate {
 
         if let episode {
             queue.remove(episode: episode, fireNotification: fireNotification)
+            completion?()
+        } else {
+            failure?()
         }
     }
 
@@ -734,9 +884,12 @@ class PlaybackManager: ServerPlaybackDelegate {
         queue.bulkDelete(uuids: uuids)
     }
 
-    private func playNextEpisode(autoPlay: Bool) {
+    private func playNextEpisode(autoPlay: Bool, completion: (() -> Void)? = nil, failure: (() -> Void)? = nil) {
         let queueCount = queue.upNextCount()
-        if queueCount == 0 { return }
+        guard queueCount > 0 else {
+            failure?()
+            return
+        }
 
         var index = 0
         if queueCount > 1, Settings.upNextShuffleEnabled() {
@@ -744,7 +897,10 @@ class PlaybackManager: ServerPlaybackDelegate {
             FileLog.shared.addMessage("Play Next Episode with Shuffle enabled: playing episode \(index) out of \(queueCount)")
         }
 
-        guard let nextEpisode = queue.episodeAt(index: index) else { return }
+        guard let nextEpisode = queue.episodeAt(index: index) else {
+            failure?()
+            return
+        }
 
         FileLog.shared.addMessage("Play Next Episode \(nextEpisode.displayableTitle())")
 
@@ -764,9 +920,10 @@ class PlaybackManager: ServerPlaybackDelegate {
         activeError = nil
 
         if autoPlay {
-            play(userInitiated: false)
+            play(completion: completion, failure: failure, userInitiated: false)
         } else {
             NotificationCenter.postOnMainThread(notification: Constants.Notifications.upNextQueueChanged)
+            completion?()
         }
 
         numberOfEpisodesToSleepAfter -= 1
@@ -774,8 +931,17 @@ class PlaybackManager: ServerPlaybackDelegate {
     }
 
     func play(playlist: EpisodeFilter) {
+        play(playlist: playlist, episodes: queryEpisodes(for: playlist))
+    }
+
+    private func queryEpisodes(for playlist: EpisodeFilter) -> [Episode] {
         let query = PlaylistQueryBuilder.query(clause: .episode, for: playlist, episodeUuidToAdd: playlist.episodeUuidToAddToQueries(), limit: ServerSettings.autoAddToUpNextLimit(), shouldShowArchived: playlist.showArchivedEpisodes)
-        let playlistEpisodes = DataManager.shared.findPlaylistEpisodesWhere(query: query, arguments: nil)
+        return DataManager.shared.findPlaylistEpisodesWhere(query: query, arguments: nil)
+    }
+
+    /// Plays `episodes`, the playlist's episodes in order, without querying the playlist again.
+    func play(playlist: EpisodeFilter, episodes: [Episode]) {
+        let playlistEpisodes = Self.upNextLimited(episodes)
         if playlist.manual {
             let archivedEpisodes = playlistEpisodes.filter(\.archived)
             EpisodeManager.bulkUnarchive(episodes: archivedEpisodes, trackEvent: false)
@@ -797,16 +963,24 @@ class PlaybackManager: ServerPlaybackDelegate {
     /// Plays every episode of `playlist`, or resumes the current playback when the Up Next queue
     /// already matches it. Returns `false` without playing anything when a non-empty Up Next queue
     /// would be replaced, so the caller can confirm the replacement before playback starts.
-    func playIfSafe(playlist: EpisodeFilter, episodeIDs: [String]) -> Bool {
-        guard isPlaylistDifferentFromUpNext(playlistEpisodeIDs: episodeIDs) else {
+    /// Pass `nil` for `episodes` to query the playlist.
+    func playIfSafe(playlist: EpisodeFilter, episodes: [Episode]?) -> Bool {
+        let episodes = episodes ?? queryEpisodes(for: playlist)
+        guard isPlaylistDifferentFromUpNext(playlistEpisodeIDs: Self.upNextLimited(episodes).map(\.uuid)) else {
             resumeIfPaused()
             return true
         }
         guard queue.upNextCount() == 0 else {
             return false
         }
-        play(playlist: playlist)
+        play(playlist: playlist, episodes: episodes)
         return true
+    }
+
+    /// The episodes that Play All adds to Up Next, capped at the auto-add limit like the playlist query.
+    private static func upNextLimited(_ episodes: [Episode]) -> [Episode] {
+        let limit = ServerSettings.autoAddToUpNextLimit()
+        return limit > 0 ? Array(episodes.prefix(limit)) : episodes
     }
 
     /// Whether playing `playlistEpisodeIDs` would change the current Up Next queue or the episode being played.
@@ -840,7 +1014,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     /// Whether the current episode should be presented as video, considering the feed metadata
     /// (`videoPodcast()`), any video tracks detected at runtime in the stream, and actual HLS playback
     /// (`willPlayViaHLS`), which we assume is video.
-    func isCurrentEpisodeVideo() -> Bool {
+    var isCurrentEpisodeVideo: Bool {
         guard let episode = currentEpisode else { return false }
         // Assume HLS episodes are video so the player can go full screen immediately, without waiting to
         // detect video tracks at runtime. Use willPlayViaHLS so this only applies when the current source
@@ -855,10 +1029,10 @@ class PlaybackManager: ServerPlaybackDelegate {
     }
 
     /// Whether the video surface should currently be shown. Video content can be present
-    /// (`isCurrentEpisodeVideo()`) while the user has chosen to listen audio-only via the shelf toggle
+    /// (`isCurrentEpisodeVideo`) while the user has chosen to listen audio-only via the shelf toggle
     /// or the global "Audio only" setting.
-    func shouldRenderVideo() -> Bool {
-        isCurrentEpisodeVideo() && videoRenderingEnabled.value && !isAudioOnlyForced
+    var shouldRenderVideo: Bool {
+        isCurrentEpisodeVideo && videoRenderingEnabled.value && !isAudioOnlyForced
     }
 
     /// Whether the user is currently listening audio-only: either the global "Audio only" setting is on,
@@ -872,7 +1046,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     /// stream is assumed to carry video, so the toggle is offered whether the HLS is being streamed or the
     /// episode has been downloaded (its downloaded file is audio-only, so the toggle streams the HLS video).
     /// When the global "Audio only" setting forces audio for every episode, the per-episode toggle is hidden.
-    func canToggleVideoRendering() -> Bool {
+    var canToggleVideoRendering: Bool {
         guard FeatureFlag.hls.enabled, !isAudioOnlyForced, let episode = currentEpisode, episode is Episode else { return false }
         return EpisodeManager.hasHLSStream(episode)
     }
@@ -891,7 +1065,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     /// its local file is audio-only, so we flip the streaming preference and reload playback in place to
     /// switch between the downloaded audio file and the streamed HLS video.
     func toggleVideoRendering() {
-        guard canToggleVideoRendering(), let episode = currentEpisode else { return }
+        guard canToggleVideoRendering, let episode = currentEpisode else { return }
 
         let switchedToVideo: Bool
         if hasDownloadedFile(episode) {
@@ -940,7 +1114,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         if let player {
             // in order for things like Picture in Picture to work properly, an audio session needs to be activated. If the UI is asking for the internal AVPlayer, then make sure we do this
             activateAudioSession(completion: nil)
-            return player.internalPlayerForVideoPlayback()
+            return player.internalPlayerForVideoPlayback
         }
         setAudioSessionVideoProperties()
 
@@ -1005,7 +1179,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         #endif
     }
 
-    func playingOverAirplay() -> Bool {
+    var isPlayingOverAirplay: Bool {
         AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType == .airPlay
     }
 
@@ -1103,7 +1277,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     private func handlePlaybackEffectsChanged(effects: PlaybackEffects) {
         guard let episode = currentEpisode else { return }
 
-        if playerSwitchRequired() {
+        if playerSwitchRequired {
             load(episode: episode, autoPlay: isPlaying, overrideUpNext: false)
         }
 
@@ -1114,7 +1288,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.playbackEffectsChanged)
     }
 
-    func silenceRemovalAvailable() -> Bool {
+    var isSilenceRemovalAvailable: Bool {
         // Trim silence relies on the EffectsPlayer audio engine; HLS plays through AVPlayer, which can't do it.
         #if APPCLIP
         if let episode = currentEpisode {
@@ -1129,7 +1303,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         return false
     }
 
-    func volumeBoostAvailable() -> Bool {
+    var isVolumeBoostAvailable: Bool {
         // Volume boost uses an audio processing tap, which needs a concrete audio track that HLS streams don't
         // expose. The tap logic in DefaultPlayer is compiled on tvOS too, so exclude HLS there as well.
         #if !os(watchOS)
@@ -1152,7 +1326,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     @objc func requiredStartingPosition() -> TimeInterval {
         guard let episode = currentEpisode else { return 0 }
 
-        if seekingTo >= 0, seekingTo <= duration() {
+        if seekingTo >= 0, seekingTo <= duration {
             let timeToReturn = seekingTo
             seekingTo = PlaybackManager.notSeeking
 
@@ -1166,7 +1340,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         } else {
             DataManager.shared.saveEpisode(playingStatus: PlayingStatus.inProgress, episode: episode, updateSyncFlag: SyncManager.isUserLoggedIn())
 
-            let startTime = startFromTimeForCurrentEpisode()
+            let startTime = startFromTimeForCurrentEpisode
             if startTime > 0 {
                 let seekAheadTime = Double(startTime)
                 StatsManager.shared.addAutoSkipTime(seekAheadTime)
@@ -1300,7 +1474,12 @@ class PlaybackManager: ServerPlaybackDelegate {
 
     private(set) var activeError: PlaybackError?
 
-    func playbackDidFail(error: PlaybackError, fallbackToDefaultPlayer: Bool = false) {
+    func playbackDidFail(
+        error: PlaybackError,
+        fallbackToDefaultPlayer: Bool = false,
+        completion: (() -> Void)? = nil,
+        failure: (() -> Void)? = nil
+    ) {
         FileLog.shared.addMessage("[PlaybackManager] Playback did fail with error: \(error.logMessage ?? "No error detail provided")")
 
         AnalyticsPlaybackHelper.shared.playbackFailed(episode: currentEpisode, error: error.logMessage ?? "Unknown", hlsErrorDetail: error.analyticsDetail, player: player)
@@ -1311,12 +1490,24 @@ class PlaybackManager: ServerPlaybackDelegate {
 
             fallbackToPlayer = DefaultPlayer.self
 
-            load(episode: episode, autoPlay: true, overrideUpNext: false) { [weak self] in
-                self?.fallbackToPlayer = nil
-            }
+            load(
+                episode: episode,
+                autoPlay: true,
+                overrideUpNext: false,
+                completion: { [weak self] in
+                    self?.fallbackToPlayer = nil
+                    completion?()
+                },
+                failure: { [weak self] in
+                    self?.fallbackToPlayer = nil
+                    failure?()
+                }
+            )
             return
         }
         #endif
+
+        defer { failure?() }
 
         guard let episode = currentEpisode else {
             FileLog.shared.addMessage("[PlaybackManager] Failed to fetch current episode. Queue will be cleared.")
@@ -1354,7 +1545,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     }
 
     func playerDidCalculateDuration() {
-        guard let episode = currentEpisode, let playerDuration = player?.duration(), !episode.downloading() else { return }
+        guard let episode = currentEpisode, let playerDuration = player?.duration, !episode.downloading() else { return }
 
         let currentDuration = episode.duration
 
@@ -1455,7 +1646,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     func playerDidRequestTermination() {
         guard let currEpisode = currentEpisode else { return }
 
-        let upTo = currentTime()
+        let upTo = currentTime
         DataManager.shared.saveEpisode(playedUpTo: upTo, episode: currEpisode, updateSyncFlag: SyncManager.isUserLoggedIn())
 
         cleanupCurrentPlayer(permanent: true)
@@ -1495,8 +1686,8 @@ class PlaybackManager: ServerPlaybackDelegate {
 
     // MARK: - Helper Methods
 
-    private func playerSwitchRequired() -> Bool {
-        let possiblePlayers = supportedPlayers()
+    private var playerSwitchRequired: Bool {
+        let possiblePlayers = supportedPlayers
         if let player, let firstSupportedPlayer = possiblePlayers.first {
             return type(of: player) != firstSupportedPlayer
         }
@@ -1513,7 +1704,7 @@ class PlaybackManager: ServerPlaybackDelegate {
             currEffects.trimSilence = .off
         }
 
-        let playersSupported = supportedPlayers()
+        let playersSupported = supportedPlayers
         #if os(watchOS) || os(tvOS)
             FileLog.shared.addMessage("Using DefaultPlayer")
             player = DefaultPlayer()
@@ -1539,7 +1730,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         #endif
     }
 
-    private func supportedPlayers() -> [PlaybackProtocol.Type] {
+    private var supportedPlayers: [PlaybackProtocol.Type] {
         var possiblePlayers = [PlaybackProtocol.Type]()
 
         guard let currEpisode = currentEpisode else { return possiblePlayers }
@@ -1560,7 +1751,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         // HLS must be played by AVPlayer (DefaultPlayer): EffectsPlayer is an audio-only AVAudioEngine
         // pipeline that can't render video, and routing HLS through it desyncs audio from the video surface.
         let audioReadyForEffectsPlayer = (currEpisode.downloaded(pathFinder: DownloadManager.shared) && effects.trimSilence != .off) || currEpisode.bufferedForStreaming()
-        if !playingOverAirplay(), !currEpisode.videoPodcast(), !EpisodeManager.willPlayViaHLS(currEpisode), audioReadyForEffectsPlayer {
+        if !isPlayingOverAirplay, !currEpisode.videoPodcast(), !EpisodeManager.willPlayViaHLS(currEpisode), audioReadyForEffectsPlayer {
             possiblePlayers.append(EffectsPlayer.self)
         }
         #endif
@@ -1681,7 +1872,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         queue.allEpisodes(includeNowPlaying: includeNowPlaying)
     }
 
-    func allEpisodeUuidsInQueue() -> [BaseEpisode] {
+    var allEpisodeUuidsInQueue: [BaseEpisode] {
         queue.allEpisodeUuids()
     }
 
@@ -1689,7 +1880,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.upNextQueueChanged)
     }
 
-    func upNextQueueCount() -> Int {
+    var upNextQueueCount: Int {
         queue.upNextCount()
     }
 
@@ -1704,7 +1895,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     private func recordPlaybackPosition(sendToServerImmediately: Bool, fireNotifications: Bool) {
         guard let currEpisode = currentEpisode else { return }
 
-        let upTo = currentTime()
+        let upTo = currentTime
         if upTo <= 0 { return }
 
         let isUserLoggedIn = SyncManager.isUserLoggedIn()
@@ -1712,7 +1903,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         DataManager.shared.updateEpisodePlaybackInteractionDate(episode: currEpisode)
         FileLog.shared.addMessage("saving played up to \(upTo) for episode \(currEpisode.displayableTitle())")
         if sendToServerImmediately, isUserLoggedIn {
-            ApiServerHandler.saveUpTo(time: upTo, duration: duration(), episode: currEpisode)
+            ApiServerHandler.saveUpTo(time: upTo, duration: duration, episode: currEpisode)
         }
 
         if fireNotifications {
@@ -1745,15 +1936,15 @@ class PlaybackManager: ServerPlaybackDelegate {
         guard let player, let episode = currentEpisode else { return }
 
         StatsManager.shared.addTotalListeningTime(updateTimerInterval)
-        if player.playbackRate() > 1 {
-            StatsManager.shared.addTimeSavedVariableSpeed((updateTimerInterval * player.playbackRate()) - updateTimerInterval)
+        if player.playbackRate > 1 {
+            StatsManager.shared.addTimeSavedVariableSpeed((updateTimerInterval * player.playbackRate) - updateTimerInterval)
         }
 
         // check for outro skipping
-        let skipLast = skipLastTimeForCurrentEpisode()
+        let skipLast = skipLastTimeForCurrentEpisode
         if skipLast > 0 {
-            let episodeDuration = duration()
-            let timeRemaining = episodeDuration - currentTime()
+            let episodeDuration = duration
+            let timeRemaining = episodeDuration - currentTime
             if episodeDuration > 0, episodeDuration > skipLast, timeRemaining < skipLast {
                 if numberOfEpisodesToSleepAfter == 1 {
                     pause()
@@ -1774,7 +1965,7 @@ class PlaybackManager: ServerPlaybackDelegate {
             recordPlaybackPosition(sendToServerImmediately: isPlaying, fireNotifications: true)
             updateCount = 0
         } else {
-            let upTo = currentTime()
+            let upTo = currentTime
             if upTo > 0 {
                 episode.playedUpTo = upTo
             }
@@ -1794,7 +1985,7 @@ class PlaybackManager: ServerPlaybackDelegate {
             }
         }
 
-        if !player.buffering() {
+        if !player.isBuffering {
             updateChapterInfo()
         }
     }
@@ -1816,7 +2007,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     }
 
     private func postProgressNotification() {
-        if isBackgrounded() { return }
+        if isBackgrounded { return }
 
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.playbackProgress)
     }
@@ -1825,7 +2016,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.podcastChapterChanged)
     }
 
-    private func isBackgrounded() -> Bool {
+    private var isBackgrounded: Bool {
         #if os(watchOS)
             return false
         #else
@@ -1843,7 +2034,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     /// is stopped. Reporting `nil` here is interpreted as a rate of `0`, which holds the
     /// timeline in place while paused. See PCIOS-274.
     private var nowPlayingPlaybackRate: Double? {
-        isPlaying ? player?.playbackRate() : nil
+        isPlaying ? player?.playbackRate : nil
     }
 
     @objc private func updateNowPlayingInfo() {
@@ -1860,17 +2051,17 @@ class PlaybackManager: ServerPlaybackDelegate {
 
     private func setAllNowPlayingInfo(for episode: BaseEpisode) {
         #if os(watchOS)
-            WatchNowPlayingHelper.setAllNowPlayingInfo(for: episode, duration: duration(), upTo: currentTime(), playbackRate: nowPlayingPlaybackRate)
+            WatchNowPlayingHelper.setAllNowPlayingInfo(for: episode, duration: duration, upTo: currentTime, playbackRate: nowPlayingPlaybackRate)
         #else
-            NowPlayingHelper.setAllNowPlayingInfo(for: episode, currentChapters: currentChapters(), duration: duration(), upTo: currentTime(), playbackRate: nowPlayingPlaybackRate)
+            NowPlayingHelper.setAllNowPlayingInfo(for: episode, currentChapters: currentChapters, duration: duration, upTo: currentTime, playbackRate: nowPlayingPlaybackRate)
         #endif
     }
 
     private func updateNowPlayingProgress(for episode: BaseEpisode) {
         #if os(watchOS)
-            WatchNowPlayingHelper.updateNowPlayingInfo(for: episode, duration: duration(), upTo: currentTime(), playbackRate: nowPlayingPlaybackRate)
+            WatchNowPlayingHelper.updateNowPlayingInfo(for: episode, duration: duration, upTo: currentTime, playbackRate: nowPlayingPlaybackRate)
         #else
-            NowPlayingHelper.updateNowPlayingInfo(for: episode, currentChapters: currentChapters(), duration: duration(), upTo: currentTime(), playbackRate: nowPlayingPlaybackRate)
+            NowPlayingHelper.updateNowPlayingInfo(for: episode, currentChapters: currentChapters, duration: duration, upTo: currentTime, playbackRate: nowPlayingPlaybackRate)
         #endif
     }
 
@@ -1903,13 +2094,13 @@ class PlaybackManager: ServerPlaybackDelegate {
 
         guard let episode = currentEpisode, episode.mayContainChapters() else { return }
 
-        chapterManager.parseChapters(episode: episode, duration: duration())
+        chapterManager.parseChapters(episode: episode, duration: duration)
     }
 
     private func updateChapterInfo() {
         guard let episode = currentEpisode, episode.mayContainChapters(), !chapterManager.haveTriedToParseChaptersFor(episodeUuid: episode.uuid) else { return }
 
-        chapterManager.parseChapters(episode: episode, duration: duration())
+        chapterManager.parseChapters(episode: episode, duration: duration)
     }
 
     @objc private func updateAllNowPlayingData() {
@@ -1931,7 +2122,7 @@ class PlaybackManager: ServerPlaybackDelegate {
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.sleepTimerChanged)
     }
 
-    func sleepTimerActive() -> Bool {
+    var isSleepTimerActive: Bool {
         sleepTimeRemaining >= 0 || numberOfEpisodesToSleepAfter > 0
     }
 
@@ -1944,18 +2135,20 @@ class PlaybackManager: ServerPlaybackDelegate {
         Analytics.track(.playerSleepTimerEnabled, properties: ["time": Int(stopIn)])
     }
 
-    func extendSleepTimer(by duration: TimeInterval, source: AnalyticsSource) {
-        guard sleepTimeRemaining >= 0, duration > 0 else { return }
+    @discardableResult
+    func extendSleepTimer(by duration: TimeInterval, source: AnalyticsSource) -> Bool {
+        guard sleepTimeRemaining >= 0, duration > 0 else { return false }
 
         sleepTimeRemaining += duration
         syncSleepTimerLiveActivity()
         NotificationCenter.postOnMainThread(notification: Constants.Notifications.sleepTimerChanged)
         Analytics.track(.playerSleepTimerExtended, source: source, properties: ["amount": Int(duration)])
+        return true
     }
 
     @MainActor
     func restartSleepTimer() {
-        guard sleepTimerActive() else {
+        guard isSleepTimerActive else {
             return
         }
 
@@ -1967,8 +2160,6 @@ class PlaybackManager: ServerPlaybackDelegate {
 
     private func startSleepTimerLiveActivity(duration: TimeInterval) {
 #if !APPCLIP && !os(watchOS) && !os(tvOS)
-        guard FeatureFlag.sleepTimerLiveActivity.enabled else { return }
-
         SleepTimerLiveActivityController.shared.startTimer(duration: duration)
 #endif
     }
@@ -1978,7 +2169,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     /// it keeps counting to zero and sits there showing an expired timer.
     func syncSleepTimerLiveActivity(isPaused: Bool? = nil) {
 #if !APPCLIP && !os(watchOS) && !os(tvOS)
-        guard FeatureFlag.sleepTimerLiveActivity.enabled, sleepTimeRemaining >= 0 else { return }
+        guard sleepTimeRemaining >= 0 else { return }
 
         SleepTimerLiveActivityController.shared.sync(remaining: sleepTimeRemaining, isPaused: isPaused ?? !isPlaying)
 #endif
@@ -1989,7 +2180,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     func reconcileSleepTimerLiveActivity() {
 #if !APPCLIP && !os(watchOS) && !os(tvOS)
         SleepTimerLiveActivityController.shared.reconcile(
-            isTimerRunning: FeatureFlag.sleepTimerLiveActivity.enabled && sleepTimeRemaining >= 0,
+            isTimerRunning: sleepTimeRemaining >= 0,
             remaining: sleepTimeRemaining,
             isPaused: !isPlaying
         )
@@ -2045,7 +2236,7 @@ class PlaybackManager: ServerPlaybackDelegate {
                 FileLog.shared.addMessage("Remote control: playCommand, treating as play")
                 if !strongSelf.isPlaying { strongSelf.play() }
             } else {
-                if strongSelf.playingOverAirplay() {
+                if strongSelf.isPlayingOverAirplay {
                     // during handoff iOS will call us to play even if we already are, so honour that here
                     FileLog.shared.addMessage("Remote control: playCommand, treating as play because playing over AirPlay")
                     if !strongSelf.isPlaying { strongSelf.play() }
@@ -2213,20 +2404,13 @@ class PlaybackManager: ServerPlaybackDelegate {
 
         let skipBackAmount = TimeInterval(Settings.skipBackTime)
         if addTarget {
+            // Note: chapter skipping is deliberately not handled here. These commands back the
+            // on-screen skip buttons (lock screen, Control Center, CarPlay), which render the skip
+            // interval on the button itself, and their events always carry that same interval, so
+            // there's no way to tell them apart from a hardware press. The Headphone Controls
+            // setting is applied in the next/previousTrackCommand handlers instead, which is where
+            // hardware next/previous buttons actually arrive.
             setInterval(commandCenter.skipBackwardCommand, interval: skipBackAmount) { event -> MPRemoteCommandHandlerStatus in
-                let skipChapters = Settings.headphonesPreviousAction == .previousChapter
-
-                // if the user has remote chapter skipping on, try to honour that setting if there's no interval that comes through, or the interval matches the default one
-                if skipChapters, let previousChapter = self.chapterManager.previousVisibleChapter() {
-                    let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? TimeInterval(Settings.skipBackTime)
-                    if Int(interval) == Settings.skipBackTime {
-                        FileLog.shared.addMessage("Skipping to previous chapter because Remote Skip Chapters is turned on")
-                        self.seekTo(time: ceil(previousChapter.startTime.seconds))
-
-                        return .success
-                    }
-                }
-
                 self.analyticsPlaybackHelper.currentSource = self.commandCenterSource
 
                 if let skipEvent = event as? MPSkipIntervalCommandEvent, skipEvent.interval > 0 {
@@ -2243,20 +2427,9 @@ class PlaybackManager: ServerPlaybackDelegate {
 
         let skipFwdAmount = TimeInterval(Settings.skipForwardTime)
         if addTarget {
+            // See the note on skipBackwardCommand above: the Headphone Controls setting is applied
+            // in the next/previousTrackCommand handlers, not here.
             setInterval(commandCenter.skipForwardCommand, interval: skipFwdAmount) { event -> MPRemoteCommandHandlerStatus in
-                let skipChapters = Settings.headphonesNextAction == .nextChapter
-
-                // if the user has remote chapter skipping on, try to honour that setting if there's no interval that comes through, or the interval matches the default one
-                if skipChapters, let nextChapter = self.chapterManager.nextVisiblePlayableChapter() {
-                    let interval = (event as? MPSkipIntervalCommandEvent)?.interval ?? TimeInterval(Settings.skipForwardTime)
-                    if Int(interval) == Settings.skipForwardTime {
-                        FileLog.shared.addMessage("Skipping to next chapter because Remote Skip Chapters is turned on")
-                        self.seekTo(time: ceil(nextChapter.startTime.seconds))
-
-                        return .success
-                    }
-                }
-
                 self.analyticsPlaybackHelper.currentSource = self.commandCenterSource
 
                 if let skipEvent = event as? MPSkipIntervalCommandEvent, skipEvent.interval > 0 {
@@ -2293,8 +2466,8 @@ class PlaybackManager: ServerPlaybackDelegate {
         logRouteChange(userInfo: userInfo)
 
         let reason = changeReason.uintValue
-        if let currEpisode = currentEpisode, playingOverAirplay() && playerSwitchRequired() {
-            let wasPlaying = player?.shouldBePlaying() ?? false
+        if let currEpisode = currentEpisode, isPlayingOverAirplay && playerSwitchRequired {
+            let wasPlaying = player?.shouldBePlaying ?? false
             let autoPlay: Bool
             if FeatureFlag.dontAutoplayOnRouteChange.enabled {
                 // When flag is enabled: only autoplay if we were already playing
@@ -2318,7 +2491,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     }
 
     private var isPlayRequestPending: Bool {
-        aboutToPlay.value && !(player?.shouldBePlaying() ?? false)
+        aboutToPlay.value && !(player?.shouldBePlaying ?? false)
     }
 
     private func logRouteChange(userInfo: [AnyHashable: Any]) {
@@ -2369,7 +2542,7 @@ class PlaybackManager: ServerPlaybackDelegate {
 
             FileLog.shared.addMessage("PlaybackManager handleAudioInterrupt began reason: \(interruptionReason?.description ?? "unknown")")
             if let player {
-                wasPlayingBeforeInterruption = player.shouldBePlaying()
+                wasPlayingBeforeInterruption = player.shouldBePlaying
                 player.interruptionDidStart()
             }
 
@@ -2393,7 +2566,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     func remoteDeviceConnected() {
         AnalyticsHelper.didConnectToChromecast()
 
-        guard let episode = currentEpisode, playerSwitchRequired() else { return }
+        guard let episode = currentEpisode, playerSwitchRequired else { return }
 
         AnalyticsPlaybackHelper.shared.currentSource = .chromecast
         pause()
@@ -2409,7 +2582,7 @@ class PlaybackManager: ServerPlaybackDelegate {
     func remoteDeviceDisconnected() {
         guard let episode = currentEpisode else { return }
 
-        if playerSwitchRequired() {
+        if playerSwitchRequired {
             load(episode: episode, autoPlay: false, overrideUpNext: false)
             NotificationCenter.postOnMainThread(notification: Constants.Notifications.playbackPaused)
         }
@@ -2478,6 +2651,7 @@ class PlaybackManager: ServerPlaybackDelegate {
             recordPlaybackPosition(sendToServerImmediately: false, fireNotifications: true)
 
             if !needsToReloadPlayingEpisode(refreshedEpisode) {
+                queue.nowPlayingEpisodeChanged()
                 return
             }
 
@@ -2495,14 +2669,14 @@ class PlaybackManager: ServerPlaybackDelegate {
            FeatureFlag.streamAndCachePlayingEpisode.enabled,
            !episodeIsChanging,
            effects.trimSilence == .off,
-           !playerSwitchRequired(),
+           !playerSwitchRequired,
            !refreshedEpisode.videoPodcast(),
            // HLS is streamed directly (no stream-and-cache), so when playback finishes downloading we must reload to switch to the downloaded local file
            !EpisodeManager.hasHLSStream(refreshedEpisode) {
             return false
         } else {
             if !episodeIsChanging {
-                FileLog.shared.addMessage("Playback Manager: Needs to reload current episode [\(refreshedEpisode.title ?? "") - \(refreshedEpisode.uuid)].\n Possible Reasons: Trim silence: \(effects.trimSilence), Player switch required: \(playerSwitchRequired()), Video podcast: \(refreshedEpisode.videoPodcast())")
+                FileLog.shared.addMessage("Playback Manager: Needs to reload current episode [\(refreshedEpisode.title ?? "") - \(refreshedEpisode.uuid)].\n Possible Reasons: Trim silence: \(effects.trimSilence), Player switch required: \(playerSwitchRequired), Video podcast: \(refreshedEpisode.videoPodcast())")
             }
             return true
         }
@@ -2524,7 +2698,7 @@ class PlaybackManager: ServerPlaybackDelegate {
 
     // MARK: - Interruptions
 
-    func interruptionInProgress() -> Bool {
+    var isInterruptionInProgress: Bool {
         interruptInProgress
     }
 
@@ -2538,13 +2712,13 @@ class PlaybackManager: ServerPlaybackDelegate {
         }
     }
 
-    private func startFromTimeForCurrentEpisode() -> TimeInterval {
+    private var startFromTimeForCurrentEpisode: TimeInterval {
         guard let episode = currentEpisode as? Episode, let parentPodcast = episode.parentPodcast() else { return 0 }
 
         return TimeInterval(parentPodcast.startFrom)
     }
 
-    private func skipLastTimeForCurrentEpisode() -> TimeInterval {
+    private var skipLastTimeForCurrentEpisode: TimeInterval {
         guard let episode = currentEpisode as? Episode, let parentPodcast = episode.parentPodcast() else { return 0 }
 
         return TimeInterval(parentPodcast.skipLast)
@@ -2704,7 +2878,7 @@ extension PlaybackManager {
             return
         }
 
-        let currentTime = currentTime()
+        let currentTime = self.currentTime
         bookmarkManager.add(to: episode, at: currentTime, source: source)
 
         playBookmarkCreationSoundIfNeeded(source: source)
@@ -2819,7 +2993,7 @@ extension PlaybackManager {
 
         // The listener took over while we were resolving; leave things where they put them.
         guard isCurrentEpisode(uuid: bookmark.episodeUuid), !isPlaying,
-              abs(currentTime() - bookmark.time) < 1 else {
+              abs(currentTime - bookmark.time) < 1 else {
             FileLog.shared.addMessage(
                 "[Bookmarks] Playback moved while resolving bookmark \(bookmark.uuid) — not starting playback"
             )

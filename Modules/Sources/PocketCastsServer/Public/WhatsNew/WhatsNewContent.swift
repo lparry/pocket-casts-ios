@@ -132,6 +132,7 @@ public struct WhatsNewAction: Decodable, Hashable {
     public enum Kind: Hashable {
         case createPlaylist
         case openDiscover
+        case openFiles
         case openNetworks
         case openPlaylists
         case openPodcasts
@@ -139,6 +140,7 @@ public struct WhatsNewAction: Decodable, Hashable {
         case openSettings
         case openUpNext
         case openUpsell
+        case openPlayback
 
         /// Opens an absolute HTTPS URL, which can be anywhere on the web.
         case openLink(URL)
@@ -148,6 +150,7 @@ public struct WhatsNewAction: Decodable, Hashable {
             switch self {
             case .createPlaylist: "create_playlist"
             case .openDiscover: "open_discover"
+            case .openFiles: "open_files"
             case .openNetworks: "open_networks"
             case .openPlaylists: "open_playlists"
             case .openPodcasts: "open_podcasts"
@@ -155,6 +158,7 @@ public struct WhatsNewAction: Decodable, Hashable {
             case .openSettings: "open_settings"
             case .openUpNext: "open_up_next"
             case .openUpsell: "open_upsell"
+            case .openPlayback: "open_playback"
             case .openLink: "open_link"
             }
         }
@@ -168,6 +172,8 @@ public struct WhatsNewAction: Decodable, Hashable {
             kind = .createPlaylist
         case "open_discover":
             kind = .openDiscover
+        case "open_files":
+            kind = .openFiles
         case "open_networks":
             kind = .openNetworks
         case "open_playlists":
@@ -182,6 +188,8 @@ public struct WhatsNewAction: Decodable, Hashable {
             kind = .openUpNext
         case "open_upsell":
             kind = .openUpsell
+        case "open_playback":
+            kind = .openPlayback
         case "open_link":
             let arguments = try container.nestedContainer(keyedBy: ArgumentsCodingKeys.self, forKey: .arguments)
             let string = try arguments.decode(String.self, forKey: .url)

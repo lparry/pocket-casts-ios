@@ -233,11 +233,13 @@ final class WhatsNewCatalogTests: XCTestCase {
             "open_discover": .openDiscover,
             "open_networks": .openNetworks,
             "open_playlists": .openPlaylists,
+            "open_files": .openFiles,
             "open_podcasts": .openPodcasts,
             "open_profile": .openProfile,
             "open_settings": .openSettings,
             "open_up_next": .openUpNext,
-            "open_upsell": .openUpsell
+            "open_upsell": .openUpsell,
+            "open_playback": .openPlayback
         ]
 
         for (type, kind) in kinds {

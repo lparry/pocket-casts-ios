@@ -86,7 +86,7 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
     private let settingsCellId = "SettingsCell"
     private let endOfYearPromptCell = "EndOfYearPromptCell"
 
-    enum TableRow { case informationalBanner, kidsProfile, referralsClaim, allStats, downloaded, starred, listeningHistory, help, uploadedFiles, endOfYearPrompt, bookmarks }
+    enum TableRow { case informationalBanner, kidsProfile, referralsClaim, allStats, downloaded, starred, listeningHistory, help, uploadedFiles, endOfYearPrompt, bookmarks, playback2026Banner }
 
     private lazy var informationalBannerCoordinator: InformationalBannerViewCoordinator = {
         let viewModel = InformationalBannerViewModel(bannerType: .profile)
@@ -97,6 +97,7 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
         didSet {
             profileTable.register(UINib(nibName: "TopLevelSettingsCell", bundle: nil), forCellReuseIdentifier: settingsCellId)
             profileTable.register(EndOfYearPromptCell.self, forCellReuseIdentifier: endOfYearPromptCell)
+            profileTable.register(Playback2026BannerCell.self, forCellReuseIdentifier: Playback2026BannerCell.identifier)
             profileTable.register(KidsProfileBannerTableCell.self, forCellReuseIdentifier: KidsProfileBannerTableCell.identifier)
             profileTable.register(ReferralsClaimBannerTableCell.self, forCellReuseIdentifier: ReferralsClaimBannerTableCell.identifier)
             profileTable.register(InformationalProfileBannerCell.self, forCellReuseIdentifier: InformationalProfileBannerCell.identifier)
@@ -127,7 +128,7 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
     private var cancellables = Set<AnyCancellable>()
 
     private lazy var whatsNewButton: UIBarButtonItem = {
-        let button = UIBarButtonItem(image: UIImage(systemName: "bell"), style: .plain, target: self, action: #selector(whatsNewTapped))
+        let button = UIBarButtonItem(image: UIImage(named: "whatsnew_inbox"), style: .plain, target: self, action: #selector(whatsNewTapped))
         button.accessibilityLabel = L10n.whatsNew
         button.accessibilityIdentifier = "What's New"
         return button
@@ -168,6 +169,7 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
 
         updateDisplayedData()
         updateWhatsNewButton()
+        checkPlayback2026Eligibility()
 
         Analytics.track(.profileShown)
     }
@@ -263,6 +265,16 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
 
             self.isRefreshAnimating = false
             self.updateLastRefreshDetails()
+            self.checkPlayback2026Eligibility()
+        }
+    }
+
+    private func checkPlayback2026Eligibility() {
+        guard Playback2026.isAvailable, !Playback2026.isEligible else { return }
+        Task {
+            if await Playback2026.checkEligibility() {
+                updateDisplayedData()
+            }
         }
     }
 
@@ -328,6 +340,10 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
             return tableView.dequeueReusableCell(withIdentifier: endOfYearPromptCell, for: indexPath) as! EndOfYearPromptCell
         }
 
+        guard row != .playback2026Banner else {
+            return tableView.dequeueReusableCell(withIdentifier: Playback2026BannerCell.identifier, for: indexPath) as! Playback2026BannerCell
+        }
+
         if row == .informationalBanner {
             let cell = tableView.dequeueReusableCell(withIdentifier: InformationalProfileBannerCell.identifier, for: indexPath) as! InformationalProfileBannerCell
             cell.onCloseBannerTap = { [weak self] cell in
@@ -369,6 +385,8 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
         switch row {
         case .informationalBanner:
             return InformationalProfileBannerCell()
+        case .playback2026Banner:
+            return Playback2026BannerCell()
         case .kidsProfile:
             return KidsProfileBannerTableCell()
         case .referralsClaim:
@@ -417,6 +435,9 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
         if row == .endOfYearPrompt {
             Analytics.track(.endOfYearProfileCardShown, properties: ["current_year": EndOfYear.currentYear.literalValue])
         }
+        if row == .playback2026Banner {
+            Playback2026Analytics.track(.endOfYearProfileCardShown)
+        }
     }
 
     func tableView(_ tableView: UITableView, estimatedHeightForRowAt indexPath: IndexPath) -> CGFloat {
@@ -437,10 +458,13 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
         tableView.deselectRow(at: indexPath, animated: true)
 
         let row = tableData[indexPath.section][indexPath.row]
+        if row == .playback2026Banner {
+            Playback2026Analytics.track(.endOfYearProfileCardTapped)
+        }
         navigateToRow(row)
     }
 
-    func navigateToRow(_ row: TableRow) {
+    func navigateToRow(_ row: TableRow, source: String? = nil) {
         switch row {
         case .kidsProfile, .informationalBanner:
             break
@@ -481,6 +505,12 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
         case .bookmarks:
             let bookmarksController = BookmarksProfileListController()
             navigationController?.pushViewController(bookmarksController, animated: true)
+        case .playback2026Banner:
+            var eventSource: Playback2026Analytics.Source = .profile
+            if let source, let sourceEnum = Playback2026Analytics.Source(rawValue: source) {
+                eventSource = sourceEnum
+            }
+            Playback2026.start(from: self, source: eventSource)
         }
     }
 
@@ -516,6 +546,10 @@ class ProfileViewController: PCViewController, UITableViewDataSource, UITableVie
 
         if informationalBannerCoordinator.shouldShowBanner() {
             data[0].insert(.informationalBanner, at: 0)
+        }
+
+        if Playback2026.isAvailable, Playback2026.isEligible {
+            data[0].insert(.playback2026Banner, at: 0)
         }
 
         tableData = data
@@ -634,14 +668,33 @@ private extension ProfileViewController {
         guard FeatureFlag.whatsNewFeed.enabled else { return }
 
         let showsDot = WhatsNewManager.shared.showsDotOnWhatsNewButton()
+        let tintColor: UIColor? = LiquidGlass.isEnabled ? .label : nil
+        let inbox = UIImage(named: "whatsnew_inbox")
         if showsDot {
-            let configuration = UIImage.SymbolConfiguration(paletteColors: [ThemeColor.support05(), AppTheme.navBarIconsColor()])
-            whatsNewButton.image = UIImage(systemName: "bell.badge", withConfiguration: configuration)?.withRenderingMode(.alwaysOriginal)
+            // The dot image bakes the colour in, so resolve `.label` against the active theme rather than
+            // the system appearance: the window's interface style follows the theme, and may not have
+            // changed yet when a theme change lands here.
+            let traits = UITraitCollection(userInterfaceStyle: Theme.isDarkTheme ? .dark : .light)
+            let iconColor = (tintColor ?? AppTheme.navBarIconsColor()).resolvedColor(with: traits)
+            whatsNewButton.image = inbox?.withUnreadDot(color: ThemeColor.support05(), iconColor: iconColor)
         } else {
-            whatsNewButton.image = UIImage(systemName: "bell")
+            whatsNewButton.image = inbox
         }
-        whatsNewButton.tintColor = LiquidGlass.isEnabled ? .label : nil
+        whatsNewButton.tintColor = tintColor
         whatsNewButton.accessibilityValue = showsDot ? L10n.badgeNew : nil
+    }
+}
+
+private extension UIImage {
+    /// Draws the template image in `iconColor` with a dot of `color` over its top-right corner, as a
+    /// fixed-colour image, since the inbox has no `.badge` symbol variant the way the bell did.
+    func withUnreadDot(color: UIColor, iconColor: UIColor, diameter: CGFloat = 8) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { context in
+            withTintColor(iconColor).draw(in: CGRect(origin: .zero, size: size))
+            color.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: size.width - diameter, y: 0, width: diameter, height: diameter))
+        }.withRenderingMode(.alwaysOriginal)
     }
 }
 

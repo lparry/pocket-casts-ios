@@ -20,12 +20,11 @@ struct DiscoverFeaturedPodcastCell: View {
         case goPodcast
     }
 
-    @State var showNowPlayingPlayer: Bool = false
+    @State private var showNowPlayingPlayer: Bool = false
 
     enum Layout {
         static let imageSize = CGFloat(420)
         static let cardHeight = CGFloat(500)
-        static let cardWidth = CGFloat(1604)
     }
 
     init(podcast: DiscoverPodcast, sponsored: Bool = false, listId: String? = nil, source: String = "") {

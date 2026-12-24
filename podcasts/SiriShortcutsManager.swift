@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Intents
 import PocketCastsDataModel
@@ -7,6 +8,8 @@ import PocketCastsUtils
 class SiriShortcutsManager: CustomObserver {
     static let shared = SiriShortcutsManager()
 
+    private var podcastChangesCancellable: AnyCancellable?
+
     var analyticsSource: AnalyticsSource {
         .siri
     }
@@ -14,8 +17,12 @@ class SiriShortcutsManager: CustomObserver {
     func setup() {
         addDefaultSuggestions()
         publishSubscribedPodcasts()
-        addCustomObserver(Constants.Notifications.podcastAdded, selector: #selector(publishSubscribedPodcasts))
-        addCustomObserver(Constants.Notifications.podcastDeleted, selector: #selector(publishSubscribedPodcasts))
+        podcastChangesCancellable = NotificationCenter.default.publisher(for: Constants.Notifications.podcastAdded)
+            .merge(with: NotificationCenter.default.publisher(for: Constants.Notifications.podcastDeleted))
+            .debounce(for: .seconds(1), scheduler: DispatchQueue(label: "au.com.pocketcasts.SiriShortcutsManager", qos: .utility))
+            .sink { [weak self] _ in
+                self?.publishSubscribedPodcasts()
+            }
     }
 
     func defaultSuggestions() -> [INShortcut] {
@@ -355,10 +362,15 @@ class SiriShortcutsManager: CustomObserver {
         return INPlayMediaIntentResponseCode.failureNoUnplayedContent
     }
 
-    func pausePlayback() -> INPlayMediaIntentResponseCode {
+    @MainActor
+    func pausePlayback(
+        using playbackPauser: any FixedSiriShortcutPlaybackPausing = PlaybackManager.shared
+    ) -> INPlayMediaIntentResponseCode {
         AnalyticsHelper.siriPause()
-        AnalyticsPlaybackHelper.shared.currentSource = analyticsSource
-        PlaybackManager.shared.pause()
+        if playbackPauser.isPlaying {
+            AnalyticsPlaybackHelper.shared.currentSource = analyticsSource
+        }
+        playbackPauser.pause(userInitiated: true)
         return INPlayMediaIntentResponseCode.success
     }
 
@@ -382,25 +394,88 @@ class SiriShortcutsManager: CustomObserver {
         return INPlayMediaIntentResponseCode.success
     }
 
-    func playSuggested() -> INPlayMediaIntentResponseCode {
+    @MainActor
+    func playSuggested() async -> INPlayMediaIntentResponseCode {
         AnalyticsHelper.siriSurpriseMe()
-        let recommendationHelper = RecommendationHelper()
-        guard let episodeInfo = recommendationHelper.recommendEpisode() else {
+        guard let episodeInfo = await RecommendationHelper().recommendEpisode() else {
             return INPlayMediaIntentResponseCode.failureRequiringAppLaunch
         }
 
-        if let episode = DataManager.shared.findEpisode(uuid: episodeInfo.uuid) {
-            AnalyticsPlaybackHelper.shared.currentSource = analyticsSource
-            PlaybackManager.shared.load(episode: episode, autoPlay: true, overrideUpNext: false)
-        } else {
-            ServerPodcastManager.shared.addFromUuid(podcastUuid: episodeInfo.podcastUuid, subscribe: false, completion: { [weak self] success in
-                if let episode = DataManager.shared.findEpisode(uuid: episodeInfo.uuid), success {
-                    AnalyticsPlaybackHelper.shared.currentSource = self?.analyticsSource
-                    PlaybackManager.shared.load(episode: episode, autoPlay: true, overrideUpNext: false)
-                }
-            })
+        if playRecommendedEpisode(uuid: episodeInfo.uuid) {
+            return INPlayMediaIntentResponseCode.success
+        }
+
+        ServerPodcastManager.shared.addFromUuid(podcastUuid: episodeInfo.podcastUuid, subscribe: false) { [weak self] success in
+            _ = success ? self?.playRecommendedEpisode(uuid: episodeInfo.uuid) : false
         }
         return INPlayMediaIntentResponseCode.success
+    }
+
+    private func playRecommendedEpisode(uuid: String) -> Bool {
+        guard let episode = DataManager.shared.findEpisode(uuid: uuid) else { return false }
+
+        AnalyticsPlaybackHelper.shared.currentSource = analyticsSource
+        PlaybackManager.shared.load(episode: episode, autoPlay: true, overrideUpNext: false)
+        return true
+    }
+
+    @MainActor
+    func playSuggestedAsync(
+        using suggestedEpisodePlayer: any FixedSiriShortcutSuggestedEpisodePlaying = PlaybackManager.shared
+    ) async -> FixedSiriShortcutActionResult {
+        AnalyticsHelper.siriSurpriseMe()
+        guard let episodeInfo = await RecommendationHelper().recommendEpisode() else {
+            return .unavailable
+        }
+
+        return await playSuggestedEpisode(
+            episodeUuid: episodeInfo.uuid,
+            podcastUuid: episodeInfo.podcastUuid,
+            using: suggestedEpisodePlayer,
+            fetchPodcast: { podcastUuid in
+                await withCheckedContinuation { continuation in
+                    ServerPodcastManager.shared.addFromUuid(podcastUuid: podcastUuid, subscribe: false) { success in
+                        continuation.resume(returning: success)
+                    }
+                }
+            }
+        )
+    }
+
+    @MainActor
+    func playSuggestedEpisode(
+        episodeUuid: String,
+        podcastUuid: String,
+        using suggestedEpisodePlayer: any FixedSiriShortcutSuggestedEpisodePlaying,
+        fetchPodcast: (String) async -> Bool
+    ) async -> FixedSiriShortcutActionResult {
+        switch await playRecommendedEpisodeAsync(uuid: episodeUuid, using: suggestedEpisodePlayer) {
+        case .success:
+            return .success
+        case .playbackFailed:
+            return .playbackFailed
+        case .notFound:
+            break
+        }
+
+        guard await fetchPodcast(podcastUuid) else { return .unavailable }
+
+        switch await playRecommendedEpisodeAsync(uuid: episodeUuid, using: suggestedEpisodePlayer) {
+        case .success:
+            return .success
+        case .notFound:
+            return .unavailable
+        case .playbackFailed:
+            return .playbackFailed
+        }
+    }
+
+    @MainActor
+    func playRecommendedEpisodeAsync(
+        uuid: String,
+        using suggestedEpisodePlayer: any FixedSiriShortcutSuggestedEpisodePlaying
+    ) async -> FixedSiriShortcutSuggestedEpisodePlaybackResult {
+        return await suggestedEpisodePlayer.startSuggestedEpisode(uuid: uuid)
     }
 
     func skipToNextChapter() -> INPlayMediaIntentResponseCode {
@@ -424,18 +499,12 @@ class SiriShortcutsManager: CustomObserver {
         return true
     }
 
-    func sleepTimer(newTime: Int) -> Bool {
-        guard let duration = TimeInterval(exactly: newTime) else { return false }
-        return setSleepTimer(duration: duration)
-    }
-
     func extendSleepTimer(addTime: Int) -> Bool {
         AnalyticsHelper.siriSleeptimer()
         guard let minutes = TimeInterval(exactly: addTime) else { return false }
         let sixtySeconds: TimeInterval = 1.minutes
         let addSeconds = sixtySeconds * minutes
-        PlaybackManager.shared.extendSleepTimer(by: addSeconds, source: .siri)
-        return true
+        return PlaybackManager.shared.extendSleepTimer(by: addSeconds, source: .siri)
     }
 
     func playFilter(uuid: String) -> INPlayMediaIntentResponseCode {
@@ -482,7 +551,7 @@ class SiriShortcutsManager: CustomObserver {
         }
     }
 
-    @objc func publishSubscribedPodcasts() {
+    func publishSubscribedPodcasts() {
         guard let sharedDefaults = UserDefaults(suiteName: SharedConstants.GroupUserDefaults.groupContainerId) else { return }
         let podcasts = DataManager.shared.allPodcastsOrderedByTitle()
 

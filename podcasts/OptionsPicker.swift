@@ -2,19 +2,21 @@ import UIKit
 
 class OptionsPicker {
     private var title: String?
+    private var description: String?
     private var optionsController: OptionsPickerRootController?
 
     private var noActionCallback: (() -> Void)?
 
-    init(title: String? = nil, themeOverride: Theme.ThemeType? = nil, iconTintStyle: ThemeStyle = .primaryIcon01, colors: OptionsPickerRootController.Colors? = nil) {
+    init(title: String? = nil, description: String? = nil, themeOverride: Theme.ThemeType? = nil, iconTintStyle: ThemeStyle = .primaryIcon01, colors: OptionsPickerRootController.Colors? = nil) {
         self.title = title
+        self.description = description
         setup(themeOverride: themeOverride, iconTintStyle: iconTintStyle, colors: colors)
     }
 
     private func setup(themeOverride: Theme.ThemeType?, iconTintStyle: ThemeStyle = .primaryIcon01, colors: OptionsPickerRootController.Colors? = nil) {
         optionsController = OptionsPickerRootController()
         optionsController?.delegate = self
-        optionsController?.setup(title: title, themeOverride: themeOverride, iconTintStyle: iconTintStyle, colors: colors)
+        optionsController?.setup(title: title, description: description, themeOverride: themeOverride, iconTintStyle: iconTintStyle, colors: colors)
     }
 
     func addAction(action: OptionAction) {
@@ -46,8 +48,17 @@ class OptionsPicker {
     /// Presents the options using a native, self-sizing sheet from the given
     /// view controller. The sheet's height is adjusted to fit the available
     /// options, capped at the screen height.
-    func present(from presentingViewController: UIViewController) {
+    /// - Parameter popoverAnchor: When set, the options are shown in a popover pointing at this view instead.
+    func present(from presentingViewController: UIViewController, popoverAnchor: UIView? = nil) {
         guard let optionsController else { return }
+        if let popoverAnchor {
+            optionsController.configureForPopoverPresentation()
+            let backgroundColor = optionsController.view.backgroundColor
+            presentingViewController.presentAsPopover(optionsController, from: popoverAnchor, backgroundColor: backgroundColor, onDismiss: { [weak self] in
+                self?.controllerDidAnimateOut(optionChosen: false)
+            })
+            return
+        }
         optionsController.modalPresentationStyle = .formSheet
         if let sheet = optionsController.sheetPresentationController {
             optionsController.configureForSheetPresentation()

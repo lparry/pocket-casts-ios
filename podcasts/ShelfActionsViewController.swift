@@ -44,6 +44,7 @@ class ShelfActionsViewController: UIViewController, CheckTranscriptAvailability 
     @IBOutlet var actionButton: ThemeableUIButton! {
         didSet {
             actionButton.style = .playerContrast01
+            actionButton.setTitle(L10n.edit, for: .normal)
             actionButton.titleLabel?.font = UIFont.font(ofSize: 17, weight: .semibold, scalingWith: .title1)
             actionButton.titleLabel?.adjustsFontForContentSizeCategory = true
         }
@@ -85,6 +86,10 @@ class ShelfActionsViewController: UIViewController, CheckTranscriptAvailability 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
 
+        if modalPresentationStyle == .popover {
+            setPreferredSize(animated: false)
+        }
+
         highlightAddBookmarksIfNeeded()
     }
 
@@ -107,6 +112,7 @@ class ShelfActionsViewController: UIViewController, CheckTranscriptAvailability 
         }
 
         actionsTable.isEditing = true
+        isModalInPresentation = true
         actionsTable.reloadData()
         actionsTable.isScrollEnabled = true
 
@@ -135,7 +141,9 @@ class ShelfActionsViewController: UIViewController, CheckTranscriptAvailability 
 
     private func setPreferredSize(animated: Bool) {
         let newSize: CGSize
-        if actionsTable.isEditing {
+        if modalPresentationStyle == .popover {
+            newSize = popoverContentSize()
+        } else if actionsTable.isEditing {
             newSize = view.systemLayoutSizeFitting(UIView.layoutFittingExpandedSize)
         } else {
             let baseSize = view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
@@ -150,6 +158,24 @@ class ShelfActionsViewController: UIViewController, CheckTranscriptAvailability 
         } else {
             preferredContentSize = newSize
         }
+    }
+
+    private func popoverContentSize() -> CGSize {
+        let width: CGFloat = traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 540 : 400
+        dragHandle.isHidden = true
+        actionsTable.contentInsetAdjustmentBehavior = .never
+
+        let frame = view.frame
+        view.frame.size = CGSize(width: width, height: 4000)
+        view.layoutIfNeeded()
+        actionsTable.layoutIfNeeded()
+        let lastSection = actionsTable.numberOfSections - 1
+        let lastRow = actionsTable.numberOfRows(inSection: lastSection) - 1
+        let contentHeight = lastRow >= 0 ? actionsTable.rectForRow(at: IndexPath(row: lastRow, section: lastSection)).maxY : actionsTable.contentSize.height
+        let height = headingView.bounds.height + contentHeight
+        view.frame = frame
+
+        return CGSize(width: width, height: height)
     }
 
     private func reloadActions() {

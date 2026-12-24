@@ -218,10 +218,20 @@ class EffectsViewController: SimpleNotificationsViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
 
+        handleView.isHidden = modalPresentationStyle == .popover
         setPreferredSize()
     }
 
     private func setPreferredSize() {
+        if modalPresentationStyle == .popover {
+            preferredContentSize = view.systemLayoutSizeFitting(
+                CGSize(width: Constants.Values.maxWidthForPopups, height: UIView.layoutFittingCompressedSize.height),
+                withHorizontalFittingPriority: .required,
+                verticalFittingPriority: .fittingSizeLevel
+            )
+            return
+        }
+
         let computedSize = view.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
 
         // if the trim silence view is hidden, allow enough space for it to appear
@@ -362,8 +372,8 @@ class EffectsViewController: SimpleNotificationsViewController {
     }
 
     @objc private func updateControls() {
-        let volumeBoostAvailable = PlaybackManager.shared.volumeBoostAvailable()
-        trimSilenceSwitch.isEnabled = PlaybackManager.shared.silenceRemovalAvailable()
+        let volumeBoostAvailable = PlaybackManager.shared.isVolumeBoostAvailable
+        trimSilenceSwitch.isEnabled = PlaybackManager.shared.isSilenceRemovalAvailable
         volumeBoostSwitch.isEnabled = volumeBoostAvailable
 
         let effects = PlaybackManager.shared.effects
@@ -393,7 +403,7 @@ class EffectsViewController: SimpleNotificationsViewController {
     private func updateRemoveSilenceViews() {
         let effects = PlaybackManager.shared.effects
         // When the effect isn't available (e.g. HLS) show it as off rather than on-but-disabled.
-        let isEnabled = PlaybackManager.shared.silenceRemovalAvailable() && effects.trimSilence.isEnabled()
+        let isEnabled = PlaybackManager.shared.isSilenceRemovalAvailable && effects.trimSilence.isEnabled()
         trimSilenceSwitch.isOn = isEnabled
 
         trimSilenceSpeedsToLabelConstraint.isActive = isEnabled

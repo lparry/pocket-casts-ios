@@ -152,6 +152,11 @@ class NewPlaylistViewController: PCViewController {
         navigationController?.navigationBar.standardAppearance = appearance
     }
 
+    override func handleThemeChanged() {
+        view.backgroundColor = AppTheme.viewBackgroundColor
+        setupNavBar()
+    }
+
     private func setupContent() {
         isModalInPresentation = true
 
@@ -326,6 +331,8 @@ class NewPlaylistViewController: PCViewController {
 
     private func createSmartPlaylist() {
         Analytics.track(.filterCreateAsSmartPlaylistTapped)
+
+        view.endEditing(true)
 
         let playlistName = self.playlistName.isEmpty ? L10n.playlistsDefaultNewPlaylist : self.playlistName
         let createPlaylistVC = PlaylistPreviewViewController(playlistName: playlistName)

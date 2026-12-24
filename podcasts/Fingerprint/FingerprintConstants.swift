@@ -79,7 +79,7 @@ enum FingerprintConstants {
     /// matches whose nearby reference windows also score decently).
     static let driftScoreDominanceGap: Float = 0.05
 
-    /// Distance ahead of `PlaybackManager.currentTime()` within which the streaming
+    /// Distance ahead of `PlaybackManager.currentTime` within which the streaming
     /// fingerprint loop runs at full speed. Beyond this lead, the loop still
     /// processes every chunk (so coverage still grows to EOF), but it sleeps
     /// `outsideLookaheadSleepSeconds` between chunks to bound peak CPU usage.
@@ -101,6 +101,12 @@ enum FingerprintConstants {
     /// Persistent cache schema version. Bump when the on-disk shape changes so
     /// older files are silently discarded on the next load.
     static let mappingCacheSchemaVersion: Int = 2
+
+    /// How long a saved fingerprint file with no audio file next to it is kept
+    /// before the launch cleanup deletes it. A streamed episode's reference has no
+    /// download beside it but is reused while the episode is being listened to;
+    /// after this long it's cheap to fetch again.
+    static let orphanedFileGracePeriod: TimeInterval = 24 * 60 * 60
 
     /// Highlighting is opt-in: a transcript word is only highlighted while playback
     /// sits between two committed anchors no further apart than this. Real content

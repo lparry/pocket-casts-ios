@@ -22,23 +22,28 @@ class GoogleCastPlayer: PlaybackProtocol {
         castManager.playSingleEpisode(episode)
     }
 
-    func isReadyToPlay() -> Bool {
+    var isReadyToPlay: Bool {
         castManager.hasCastSession()
     }
 
-    func playing() -> Bool {
+    var isPlaying: Bool {
         castManager.playing()
     }
 
-    func buffering() -> Bool {
+    var isBuffering: Bool {
         castManager.buffering()
     }
 
-    func futureBufferAvailable() -> TimeInterval {
-        duration() - currentTime()
+    var futureBufferAvailable: TimeInterval {
+        duration - currentTime
     }
 
-    func play(completion: (() -> Void)?) {
+    func play(completion: (() -> Void)?, failure: (() -> Void)?) {
+        guard castManager.connectedOrConnectingToDevice() else {
+            failure?()
+            return
+        }
+
         shouldKeepPlaying = true
         castManager.play()
         completion?()
@@ -51,21 +56,26 @@ class GoogleCastPlayer: PlaybackProtocol {
         castManager.pause()
     }
 
-    func playbackRate() -> Double {
-        playing() ? 1.0 : 0
+    var playbackRate: Double {
+        isPlaying ? 1.0 : 0
     }
 
     func setPlaybackRate(_ rate: Double) {
         // we don't support this currently
     }
 
-    func seekTo(_ time: TimeInterval, completion: (() -> Void)?) {
+    func seekTo(_ time: TimeInterval, completion: (() -> Void)?, failure: (() -> Void)?) {
+        guard castManager.canSeekToTime() else {
+            failure?()
+            return
+        }
+
         castManager.seekToTime(time)
 
         completion?()
     }
 
-    func currentTime() -> TimeInterval {
+    var currentTime: TimeInterval {
         if castManager.connectedOrConnectingToDevice() {
             return castManager.streamPosition()
         }
@@ -74,7 +84,7 @@ class GoogleCastPlayer: PlaybackProtocol {
         return -1
     }
 
-    func duration() -> TimeInterval {
+    var duration: TimeInterval {
         castManager.streamDuration()
     }
 
@@ -90,11 +100,11 @@ class GoogleCastPlayer: PlaybackProtocol {
         castManager.changePlaybackSpeed(speed)
     }
 
-    func supportsGoogleCast() -> Bool {
+    var supportsGoogleCast: Bool {
         true
     }
 
-    func shouldBePlaying() -> Bool {
+    var shouldBePlaying: Bool {
         shouldKeepPlaying
     }
 
@@ -106,7 +116,7 @@ class GoogleCastPlayer: PlaybackProtocol {
         // we're playing external, so we don't really care
     }
 
-    func internalPlayerForVideoPlayback() -> AVPlayer? {
+    var internalPlayerForVideoPlayback: AVPlayer? {
         nil
     }
 

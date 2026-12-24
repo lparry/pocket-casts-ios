@@ -36,6 +36,22 @@ enum PlaybackActionHelper {
         PlaybackManager.shared.playPause()
     }
 
+    static func playPause() async -> Bool {
+        HapticsHelper.triggerPlayPauseHaptic()
+
+        if PlaybackManager.shared.isPlaying {
+            PlaybackManager.shared.pause()
+            return true
+        }
+
+        return await withCheckedContinuation { continuation in
+            PlaybackManager.shared.play(
+                completion: { continuation.resume(returning: true) },
+                failure: { continuation.resume(returning: false) }
+            )
+        }
+    }
+
     static func download(episodeUuid: String) {
         AnalyticsEpisodeHelper.shared.downloaded(episodeUUID: episodeUuid)
 

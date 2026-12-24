@@ -17,17 +17,11 @@ public enum FeatureFlag: String, CaseIterable {
     /// Show the modal about the partnership with Slumber Studios
     case slumber
 
-    /// Enable the new flow for Account upgrade prompt where it start IAP flow directly from account cell
-    case newAccountUpgradePromptFlow
-
     /// Enable the AVExportSession parallel download of any playing episode
     case streamAndCachePlayingEpisode
 
     /// Enables the Kids banner
     case kidsProfile
-
-    /// Enable the new Upgrade Experiments
-    case upgradeExperiment
 
     /// Run a vacuum process on the database in order to optimize data fetch
     case runVacuumOnVersionUpdate
@@ -225,20 +219,10 @@ public enum FeatureFlag: String, CaseIterable {
     /// Use best frame when capturing a thumbnail for video cells
     case captureBestFrame
 
-    /// Make the tab bar's minimize-on-scroll behavior opt-in: it's off unless the
-    /// user turns it on in Appearance
-    case minimizeTabsOptIn
-
     /// Introduce Smart Bookmarks with a tip in the player and a "New" badge on the Add Bookmark row.
     ///
     /// The promo runs for 8.19, 8.20 and 8.21 only. Remove this flag and `SmartBookmarksPromo` when 8.22 is cut.
     case smartBookmarksPromo
-
-    /// Show a Live Activity on the Lock Screen and Dynamic Island while the sleep timer is running
-    case sleepTimerLiveActivity
-
-    /// Enable the network discovery Discover sections and podcast page entry points
-    case networkDiscovery
 
     /// Tell the server that no podcast wants new episode pushes while the "New Episodes"
     /// notification group is off, instead of relying on the named settings sync
@@ -255,6 +239,53 @@ public enum FeatureFlag: String, CaseIterable {
 
     /// Ignore non-200 responses (such as 304 Not Modified) to the background Up Next sync instead of treating them as an empty queue
     case ignoreUnsuccessfulBackgroundUpNextSync
+
+    /// Show the full screen player and its tabs side by side on large screens (iOS 27.1+),
+    /// over a blurred artwork background
+    case largeScreenNowPlaying
+
+    /// Show the synced transcript timing debug overlay at the bottom of the transcript (debug builds only)
+    case transcriptDebugOverlay
+
+    /// Enable Playback 2026 (the yearly listening recap). Also the remote kill switch: turning it off in
+    /// Remote Config (`playback_2026`) hides every entry point and exits a running flow
+    case playback2026
+
+    /// Show the Played Podcasts option in the Podcasts tab, which hides podcasts with nothing left to listen to
+    case hidePlayedPodcasts
+
+    /// Give a new episode the ID after the largest one in the table instead of a random ID
+    case sequentialEpisodeIds
+
+    /// During the first full sync, request each podcast's episode state at the same time as the podcast, instead of
+    /// after adding it on the queue that adds podcasts one at a time
+    case fullSyncEpisodeStateInParallel
+
+    /// In a full sync, save a playlist the server sent no episodes for (every smart playlist, and any empty manual one) without querying its local episodes
+    case skipEmptyPlaylistQueriesInFullSync
+
+    /// Use StoreKit 2 for in-app purchases instead of StoreKit 1. Also the remote kill switch:
+    /// turning it off in Remote Config (`storekit2_purchases`) goes back to StoreKit 1 on the next launch
+    case storeKit2Purchases
+
+    /// Count smart playlists, list the episodes of those that match few episodes and pick their artwork without walking the episode table in index order, and load the Playlists tab's counts and artwork three queries at a time
+    case efficientPlaylistQueries
+
+    /// When a podcast is followed, send a HEAD request for its newest episode to update the episode's file type and size
+    case newPodcastMetadataRequest
+
+    /// Round the introductory offer discount percentage shown on the upgrade screens to the nearest multiple of 5%
+    case roundDiscountPercent
+
+    /// Round the introductory offer discount percentage between 40 and 60 percent to be 50
+    case roundDiscountToFifty
+
+    /// Update the app icon badge after a background refresh finishes, rather than before it starts,
+    /// and wait for the badge write to land before signalling the background task as complete
+    case updateBadgeAfterBackgroundRefresh
+
+    /// Apply the Up Next queue from sync in bulk, and only write the rows whose position changed when saving the queue order
+    case efficientUpNextSaves
 
     public var enabled: Bool {
         if let overriddenValue = FeatureFlagOverrideStore().overriddenValue(for: self) {
@@ -280,13 +311,9 @@ public enum FeatureFlag: String, CaseIterable {
             false
         case .slumber:
             false
-        case .newAccountUpgradePromptFlow:
-            false
         case .streamAndCachePlayingEpisode:
             true
         case .kidsProfile:
-            false
-        case .upgradeExperiment:
             false
         case .runVacuumOnVersionUpdate:
             false
@@ -418,13 +445,7 @@ public enum FeatureFlag: String, CaseIterable {
             true
         case .captureBestFrame:
             true
-        case .minimizeTabsOptIn:
-            true
         case .smartBookmarksPromo:
-            true
-        case .sleepTimerLiveActivity:
-            true
-        case .networkDiscovery:
             true
         case .newEpisodeNotificationsPushOptOut:
             true
@@ -436,6 +457,34 @@ public enum FeatureFlag: String, CaseIterable {
             true
         case .ignoreUnsuccessfulBackgroundUpNextSync:
             true
+        case .largeScreenNowPlaying:
+            true
+        case .transcriptDebugOverlay:
+            false
+        case .playback2026:
+            BuildEnvironment.current == .debug
+        case .hidePlayedPodcasts:
+            true
+        case .sequentialEpisodeIds:
+            true
+        case .fullSyncEpisodeStateInParallel:
+            true
+        case .skipEmptyPlaylistQueriesInFullSync:
+            true
+        case .storeKit2Purchases:
+            false
+        case .efficientPlaylistQueries:
+            true
+        case .newPodcastMetadataRequest:
+            false
+        case .roundDiscountPercent:
+            true
+        case .roundDiscountToFifty:
+            true
+        case .updateBadgeAfterBackgroundRefresh:
+            true
+        case .efficientUpNextSaves:
+            true
         }
     }
 
@@ -443,12 +492,14 @@ public enum FeatureFlag: String, CaseIterable {
     /// This should match a Firebase Remote Config Parameter name (key)
     public var remoteKey: String? {
         switch self {
-        case .newAccountUpgradePromptFlow:
-            "new_account_upgrade_prompt_flow"
         case .endOfYear2025:
             "end_of_year_2025"
         case .encourageAccountCreation:
             "encourage_account_creation_recurring"
+        case .playback2026:
+            "playback_2026"
+        case .storeKit2Purchases:
+            "storekit2_purchases"
         default:
             rawValue.lowerSnakeCased()
         }

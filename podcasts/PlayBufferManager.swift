@@ -35,15 +35,7 @@ class PlayBufferManager {
         playBuffer.removeAll()
     }
 
-    func canPop() -> Bool {
-        playBuffer.canPop()
-    }
-
-    func bufferLength() -> Int {
+    var bufferLength: Int {
         playBuffer.count()
-    }
-
-    func averageSampleCount() -> AVAudioFrameCount {
-        playBuffer.averageSampleCount()
     }
 }

@@ -10,21 +10,17 @@ class TopLevelSettingsCell: ThemeableCell {
     }
     @IBOutlet var plusIndicator: UIImageView!
 
+    var showsPlusIndicator = false {
+        didSet {
+            plusIndicator.isHidden = !showsPlusIndicator
+            updateSize()
+        }
+    }
+
     private var disclosureImageView: TintableImageView?
 
     private let baseSettingsImageSize: CGFloat = 24
     private let baseDisclosureSize: CGFloat = 32
-
-    var showsDisclosureIndicator = true {
-        didSet {
-            if showsDisclosureIndicator {
-                setupDisclosureImageView()
-            } else {
-                disclosureImageView = nil
-                accessoryView = nil
-            }
-        }
-    }
 
     override func awakeFromNib() {
         super.awakeFromNib()
@@ -56,7 +52,7 @@ class TopLevelSettingsCell: ThemeableCell {
         let iconSize = max(baseSettingsImageSize, metric.scaledValue(for: baseSettingsImageSize))
         settingsImage.updateSizeConstraints(to: iconSize)
 
-        plusIndicator.updateSizeConstraints(to: iconSize)
+        plusIndicator.updateSizeConstraints(to: plusIndicator.isHidden ? 0 : iconSize)
 
         let disclosureSize = max(baseDisclosureSize, metric.scaledValue(for: baseDisclosureSize))
         disclosureImageView?.frame.size = CGSize(width: disclosureSize, height: disclosureSize)

@@ -14,10 +14,19 @@ class PodcastHeaderListViewController: PCViewController, UITableViewDataSource, 
     private static let cellId = "DiscoverCell"
     private static let featuredCellId = "FeaturedTableViewCell"
     private var source: URL?
+    private var sourcePath: String?
     private var isAuthenticated: Bool
+
+    private enum ContentState {
+        case content
+        case loading
+        case noNetwork
+        case noResults
+    }
 
     init(podcasts: [DiscoverPodcast], source: String?, isAuthenticated: Bool = false) {
         self.podcasts = podcasts
+        self.sourcePath = source
         if let source {
             self.source = URL(string: source)
         }
@@ -39,17 +48,22 @@ class PodcastHeaderListViewController: PCViewController, UITableViewDataSource, 
         }
 
         chartsTable.themeStyle = .primaryUi02
+        chartsTable.maximumContentSizeCategory = .accessibilityExtraExtraLarge
 
         chartsTable.register(UINib(nibName: "DiscoverPodcastTableCell", bundle: nil), forCellReuseIdentifier: PodcastHeaderListViewController.cellId)
         chartsTable.register(UINib(nibName: "FeaturedTableViewCell", bundle: nil), forCellReuseIdentifier: PodcastHeaderListViewController.featuredCellId)
 
         if source != nil && isAuthenticated == false {
-            customRightBtn = UIBarButtonItem(image: UIImage(named: "podcast-share"), style: .plain, target: self, action: #selector(handleShare))
+            customRightBtn = UIBarButtonItem(image: UIImage(named: "podcast-share"), style: .plain, target: self, action: #selector(handleShare(_:)))
         }
 
         insetAdjuster.setupInsetAdjustmentsForMiniPlayer(scrollView: chartsTable)
 
         chartsTable.updateContentInset(multiSelectEnabled: false)
+
+        if podcasts.isEmpty {
+            loadPodcasts()
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -58,10 +72,50 @@ class PodcastHeaderListViewController: PCViewController, UITableViewDataSource, 
         chartsTable.reloadData()
     }
 
-    @objc private func handleShare() {
+    private func loadPodcasts() {
+        guard let sourcePath else {
+            applyContentState(.noResults)
+            return
+        }
+
+        applyContentState(.loading)
+
+        DiscoverServerHandler.shared.discoverPodcastList(source: sourcePath, authenticated: isAuthenticated) { [weak self] podcastList in
+            DispatchQueue.main.async {
+                guard let self else { return }
+
+                guard let loadedPodcasts = podcastList?.podcasts else {
+                    self.applyContentState(.noNetwork)
+                    return
+                }
+
+                self.podcasts = loadedPodcasts
+                self.chartsTable.reloadData()
+                self.applyContentState(loadedPodcasts.isEmpty ? .noResults : .content)
+            }
+        }
+    }
+
+    private func applyContentState(_ state: ContentState) {
+        switch state {
+        case .content:
+            contentUnavailableConfiguration = nil
+        case .loading:
+            contentUnavailableConfiguration = ContentUnavailableConfiguration.loading()
+        case .noNetwork:
+            contentUnavailableConfiguration = ContentUnavailableConfiguration.noNetwork { [weak self] in
+                self?.loadPodcasts()
+            }
+        case .noResults:
+            contentUnavailableConfiguration = ContentUnavailableConfiguration.noResults()
+        }
+    }
+
+    @objc private func handleShare(_ sender: UIBarButtonItem) {
         guard let source = source?.deletingPathExtension() else { return }
         Analytics.track(.discoverListShareTapped)
         let activityViewController = UIActivityViewController(activityItems: [source], applicationActivities: nil)
+        activityViewController.popoverPresentationController?.barButtonItem = sender
         present(activityViewController, animated: true)
     }
 
@@ -70,7 +124,7 @@ class PodcastHeaderListViewController: PCViewController, UITableViewDataSource, 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
 
         if showFeaturedCell, indexPath.row == 0 {
-            return DiscoverFeaturedView.scaledHeight
+            return DiscoverFeaturedView.scaledHeight(compatibleWith: tableView.traitCollection)
         }
         return UITableView.automaticDimension
     }
@@ -79,7 +133,7 @@ class PodcastHeaderListViewController: PCViewController, UITableViewDataSource, 
     func tableView(_ tableView: UITableView, estimatedHeightForRowAt indexPath: IndexPath) -> CGFloat {
         let preferredBodySize = UIFontMetrics.default.scaledValue(for: 17)
         if showFeaturedCell, indexPath.row == 0 {
-            return DiscoverFeaturedView.scaledHeight
+            return DiscoverFeaturedView.scaledHeight(compatibleWith: tableView.traitCollection)
         }
         return max(UIFontMetrics.default.scaledValue(for: 65), preferredBodySize * 2)
     }

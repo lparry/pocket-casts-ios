@@ -24,6 +24,11 @@ protocol NowPlayingActionsDelegate: AnyObject {
 }
 
 extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
+    /// The tint of the shelf buttons that are on. The large screen background comes from the
+    /// artwork, as the podcast color does, so they're white there to always stand out.
+    var activeShelfButtonTintColor: UIColor {
+        usesLargeScreenStyle ? ThemeColor.playerContrast01() : PlayerColorHelper.playerHighlightColor01(for: .dark)
+    }
 
     @objc func reloadShelfActions() {
         guard let playingEpisode = PlaybackManager.shared.currentEpisode else { return }
@@ -35,16 +40,18 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
         #endif
 
         // don't reload the actions unless we need to
-        if !lastShelfLoadState.updateRequired(shelfActions: actions, episodeUuid: playingEpisode.uuid, effectsOn: PlaybackManager.shared.effects.effectsEnabled(), sleepTimerOn: PlaybackManager.shared.sleepTimerActive(), episodeStarred: playingEpisode.keepEpisode, episodeStatus: playingEpisode.episodeStatus, videoToggleAvailable: PlaybackManager.shared.canToggleVideoRendering(), videoRendering: PlaybackManager.shared.shouldRenderVideo()) { return }
+        if !lastShelfLoadState.updateRequired(shelfActions: actions, episodeUuid: playingEpisode.uuid, effectsOn: PlaybackManager.shared.effects.effectsEnabled(), sleepTimerOn: PlaybackManager.shared.isSleepTimerActive, episodeStarred: playingEpisode.keepEpisode, episodeStatus: playingEpisode.episodeStatus, videoToggleAvailable: PlaybackManager.shared.canToggleVideoRendering, videoRendering: PlaybackManager.shared.shouldRenderVideo) { return }
 
         // load the first 4 actions into the player, followed by an overflow icon
         playerControlsStackView.removeAllSubviews()
+        shelfButtons = [:]
         smartBookmarksTipAnchor = nil
         for action in actions {
             if !action.canBePerformedOn(episode: playingEpisode) { continue }
 
             if !loadActionIntoShelf(action, playingEpisode: playingEpisode) { break }
         }
+        repointShelfPopover()
     }
 
     private func loadActionIntoShelf(_ action: PlayerAction, playingEpisode: BaseEpisode) -> Bool {
@@ -52,13 +59,9 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
 
         if Constants.Limits.maxShelfActions == currentActionCount {
             // add the overflow action
-            let overflowButton = UIButton(frame: CGRect.zero)
-            overflowButton.isPointerInteractionEnabled = true
-            overflowButton.setImage(UIImage(named: "more"), for: .normal)
             overflowButton.imageView?.tintColor = ThemeColor.playerContrast02()
-            overflowButton.addTarget(self, action: #selector(overflowTapped), for: .touchUpInside)
-            overflowButton.accessibilityLabel = L10n.accessibilityMoreActions
-            addToShelf(on: overflowButton)
+            playerControlsStackView.addArrangedSubview(overflowButton)
+            overflowButton.updateSizeConstraints(to: shelfIconSize)
 
             if smartBookmarksTipAnchor == nil {
                 smartBookmarksTipAnchor = overflowButton
@@ -74,15 +77,15 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
             let effectsBtn = EffectsButton(frame: CGRect.zero)
             effectsBtn.isPointerInteractionEnabled = true
             effectsBtn.effectsOn = effects.effectsEnabled()
-            effectsBtn.tintColor = effectsBtn.effectsOn ? PlayerColorHelper.playerHighlightColor01(for: .dark) : ThemeColor.playerContrast02()
+            effectsBtn.tintColor = effectsBtn.effectsOn ? activeShelfButtonTintColor : ThemeColor.playerContrast02()
             effectsBtn.addTarget(self, action: #selector(effectsBtnTapped(_:)), for: .touchUpInside)
 
             addToShelf(on: effectsBtn)
         case .sleepTimer:
             let sleepBtn = SleepTimerButton(frame: CGRect.zero)
             sleepBtn.isPointerInteractionEnabled = true
-            let sleepTimerActive = PlaybackManager.shared.sleepTimerActive()
-            sleepBtn.tintColor = sleepTimerActive ? PlayerColorHelper.playerHighlightColor01(for: .dark) : ThemeColor.playerContrast02()
+            let sleepTimerActive = PlaybackManager.shared.isSleepTimerActive
+            sleepBtn.tintColor = sleepTimerActive ? activeShelfButtonTintColor : ThemeColor.playerContrast02()
             sleepBtn.sleepTimerOn = sleepTimerActive
             sleepBtn.addTarget(self, action: #selector(sleepBtnTapped(_:)), for: .touchUpInside)
             sleepBtn.accessibilityLabel = sleepTimerActive ? L10n.playerAccessibilitySleepTimerOn : L10n.playerActionTitleSleepTimer
@@ -90,6 +93,7 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
             sleepBtn.setupAnimation()
         case .routePicker:
             let picker = sharedRoutePicker(largeSize: true)
+            picker.activeTintColor = activeShelfButtonTintColor
             playerControlsStackView.addArrangedSubview(picker)
             addToShelf(on: picker)
         case .shareEpisode:
@@ -125,7 +129,7 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
                 starBtn.setImage(starImage, for: .normal)
                 starBtn.accessibilityLabel = PlayerAction.starEpisode.title(episode: playingEpisode)
                 starBtn.addTarget(self, action: #selector(starTapped(_:)), for: .touchUpInside)
-                starBtn.imageView?.tintColor = playingEpisode.keepEpisode ? PlayerColorHelper.playerHighlightColor01(for: .dark) : ThemeColor.playerContrast02()
+                starBtn.imageView?.tintColor = playingEpisode.keepEpisode ? activeShelfButtonTintColor : ThemeColor.playerContrast02()
 
                 addToShelf(on: starBtn)
             }
@@ -193,7 +197,7 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
             addToShelf(on: button)
 #endif
         case .videoToggle:
-            let renderingVideo = PlaybackManager.shared.shouldRenderVideo()
+            let renderingVideo = PlaybackManager.shared.shouldRenderVideo
             let button = UIButton(frame: CGRect.zero)
             button.isPointerInteractionEnabled = true
             button.imageView?.tintColor = ThemeColor.playerContrast02()
@@ -202,6 +206,10 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
             button.accessibilityLabel = renderingVideo ? L10n.playerActionHideVideo : L10n.playerActionShowVideo
 
             addToShelf(on: button)
+        }
+
+        if playerControlsStackView.arrangedSubviews.count > currentActionCount, let button = playerControlsStackView.arrangedSubviews.last {
+            shelfButtons[action] = button
         }
 
         return true
@@ -237,7 +245,7 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
 
     func shareTapped() {
         #if !APPCLIP
-        shareEpisode(sender: playerControlsStackView)
+        shareEpisode()
         #endif
     }
 
@@ -294,7 +302,7 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
 
     func transcriptTapped() {
         #if !APPCLIP
-        displayTranscript = true
+        openTranscript()
         #endif
     }
 
@@ -317,7 +325,7 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
             yesAction.destructive = true
             confirmation.addAction(action: yesAction)
 
-            confirmation.present(from: self)
+            confirmation.present(from: self, popoverAnchor: popoverAnchor(for: .download))
         } else if episode.isInDownloadProcess {
             PlaybackActionHelper.stopDownload(episodeUuid: episode.uuid)
             Toast.show(L10n.playerEpisodeDownloadCancelled)
@@ -340,7 +348,7 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
     }
 
     // MARK: - Player Actions
-    private func presentUsingSheet(_ viewController: UIViewController, forceLarge: Bool = false) {
+    private func presentUsingSheet(_ viewController: UIViewController) {
         if let sheetController = viewController.sheetPresentationController {
             // We create a custom detent height of a bit more than half the hosting VC to try and
             // ensure that all of the shelf content is visible in the sheet. We offer a large detent
@@ -356,12 +364,47 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
         present(viewController, animated: true, completion: nil)
     }
 
+    /// The view a popover for `action` points at: the action's shelf button, or the More button when it's in the More menu (nil for the More menu itself).
+    /// Returns nil when the window is compact, where shelf actions use bottom sheets instead.
+    private func popoverAnchor(for action: PlayerAction?) -> UIView? {
+        guard view.window?.traitCollection.horizontalSizeClass == .regular else { return nil }
+
+        let anchor = action.flatMap { shelfButtons[$0] } ?? overflowButton
+        guard anchor.window != nil else { return nil }
+
+        shelfPopoverAction = action
+        shelfPopoverAnchor = anchor
+        return anchor
+    }
+
+    private func presentFromShelf(_ viewController: UIViewController, action: PlayerAction?) {
+        if let anchor = popoverAnchor(for: action) {
+            presentAsPopover(viewController, from: anchor, backgroundColor: PlayerColorHelper.playerBackgroundColor01())
+        } else {
+            presentUsingSheet(viewController)
+        }
+    }
+
+    /// Reloading the shelf replaces its buttons, so point an open shelf popover at the new button for its action.
+    private func repointShelfPopover() {
+        guard
+            let popover = presentedViewController?.popoverPresentationController,
+            let oldAnchor = shelfPopoverAnchor,
+            popover.sourceItem === oldAnchor,
+            let anchor = popoverAnchor(for: shelfPopoverAction)
+        else {
+            return
+        }
+
+        popover.sourceItem = anchor
+    }
+
     @objc func overflowTapped() {
         #if !APPCLIP
         let shelfController = ShelfActionsViewController()
         shelfController.playerActionsDelegate = self
 
-        presentUsingSheet(shelfController, forceLarge: true)
+        presentFromShelf(shelfController, action: nil)
         #endif
     }
 
@@ -400,7 +443,7 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
     @objc private func shareTapped(_ sender: UIButton) {
         #if !APPCLIP
         shelfButtonTapped(.shareEpisode)
-        shareEpisode(sender: sender)
+        shareEpisode()
         #endif
     }
 
@@ -426,7 +469,7 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
         }
         shelfButtonTapped(.transcript)
 
-        displayTranscript = true
+        openTranscript()
         #endif
     }
 
@@ -520,13 +563,13 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
     private func showSleepPanel() {
         let sleepController = SleepTimerViewController()
 
-        presentUsingSheet(sleepController)
+        presentFromShelf(sleepController, action: .sleepTimer)
     }
 
     private func showEffectsPanel() {
         let effectsController = EffectsViewController()
 
-        presentUsingSheet(effectsController)
+        presentFromShelf(effectsController, action: .effects)
     }
 
     private func performStarAction(starBtn: UIButton? = nil) {
@@ -541,26 +584,16 @@ extension NowPlayingPlayerItemViewController: NowPlayingActionsDelegate {
 
             UIView.transition(with: starBtn, duration: Constants.Animation.defaultAnimationTime, options: .transitionCrossDissolve, animations: {
                 starBtn.setImage(starImage, for: .normal)
-                starBtn.imageView?.tintColor = episode.keepEpisode ? PlayerColorHelper.playerHighlightColor01(for: .dark) : ThemeColor.playerContrast02()
+                starBtn.imageView?.tintColor = episode.keepEpisode ? self.activeShelfButtonTintColor : ThemeColor.playerContrast02()
             }, completion: nil)
         }
     }
 
     #if !APPCLIP
-    private func shareEpisode(sender: UIView) {
+    private func shareEpisode() {
         guard let episode = PlaybackManager.shared.currentEpisode as? Episode else { return }
 
-        SharingModal.showModal(episode: episode, from: analyticsSource, in: self)
-    }
-
-    private func shareEpisode(source: UIView, episode: Episode, fromTime: TimeInterval) {
-        guard let _ = source.superview else { return }
-
-        if fromTime == 0 {
-            SharingModal.show(option: .episode(episode), from: analyticsSource, in: self)
-        } else {
-            SharingModal.show(option: .currentPosition(episode, fromTime), from: analyticsSource, in: self)
-        }
+        SharingModal.showModal(episode: episode, from: analyticsSource, in: self, popoverAnchor: popoverAnchor(for: .shareEpisode))
     }
     #endif
 

@@ -44,12 +44,6 @@ extension Text {
     }
 }
 
-extension Button {
-    func textStyle<Style: ViewModifier>(_ style: Style) -> some View {
-        ModifiedContent(content: self, modifier: style)
-    }
-}
-
 struct HiddenListDividers: ViewModifier {
     @EnvironmentObject var theme: Theme
 
@@ -207,6 +201,7 @@ struct RoundedButtonStyle: ButtonStyle {
 
 struct RoundedButton: ViewModifier {
     @EnvironmentObject var theme: Theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var destructive: Bool
 
@@ -218,26 +213,27 @@ struct RoundedButton: ViewModifier {
         HStack {
             Spacer()
             content
-                .font(.system(size: 18, weight: .semibold))
+                .font(size: 18, style: .body, weight: .semibold)
                 .foregroundColor(ThemeColor.primaryUi01(for: theme.activeTheme).color)
             Spacer()
         }
         .padding()
         .background(destructive ? ThemeColor.support05(for: theme.activeTheme).color : ThemeColor.primaryInteractive01(for: theme.activeTheme).color)
         .cornerRadius(ViewConstants.buttonCornerRadius)
-        .frame(height: 44)
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 44)
     }
 }
 
 
 struct BorderButton: ViewModifier {
     @EnvironmentObject var theme: Theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
         HStack {
             Spacer()
             content
-                .font(.system(size: 18, weight: .semibold))
+                .font(size: 18, style: .body, weight: .semibold)
                 .foregroundColor(ThemeColor.primaryInteractive01(for: theme.activeTheme).color)
             Spacer()
         }
@@ -248,7 +244,7 @@ struct BorderButton: ViewModifier {
             RoundedRectangle(cornerRadius: ViewConstants.buttonCornerRadius)
                 .stroke(ThemeColor.primaryInteractive01(for: theme.activeTheme).color, lineWidth: ViewConstants.buttonStrokeWidth)
         )
-        .frame(height: 44)
+        .frame(height: dynamicTypeSize.isAccessibilitySize ? nil : 44)
     }
 }
 

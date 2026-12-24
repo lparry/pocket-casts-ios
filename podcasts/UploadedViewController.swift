@@ -29,7 +29,6 @@ class UploadedViewController: PCViewController, UserEpisodeDetailProtocol {
             setNeedsUpdateContentUnavailableConfiguration()
         }
     }
-    let headerView = UploadedStorageHeaderView()
 
     private var tableRefreshController: UploadedFilesRefreshController?
     var userEpisodeDetailVC: UserEpisodeDetailViewController?
@@ -110,6 +109,7 @@ class UploadedViewController: PCViewController, UserEpisodeDetailProtocol {
 
         registerCells()
         title = L10n.files
+        (view as? ThemeableView)?.style = .primaryUi02
 
         if SubscriptionHelper.hasActiveSubscription() {
             let controller = UploadedFilesRefreshController(source: .files)
@@ -117,9 +117,6 @@ class UploadedViewController: PCViewController, UserEpisodeDetailProtocol {
             uploadsTable.refreshControl = controller.refreshControl
         }
 
-        headerView.controllerForPresenting = self
-
-        updateHeaderView()
         insetAdjuster.setupInsetAdjustmentsForMiniPlayer(scrollView: uploadsTable)
         reloadLocalFiles()
 
@@ -232,13 +229,14 @@ class UploadedViewController: PCViewController, UserEpisodeDetailProtocol {
         uploadsTable.isHidden = (uploadedEpisodes.isEmpty)
 
         uploadsTable.reloadData()
-        updateHeaderView()
     }
 
     private func reloadAllFiles() {
         if SubscriptionHelper.hasActiveSubscription() {
             UserEpisodeManager.updateUserEpisodes()
-            updateHeaderView()
+            if let header = uploadsTable.headerView(forSection: 0) {
+                configureStorageHeader(header)
+            }
         } else {
             reloadLocalFiles()
         }
@@ -281,10 +279,6 @@ class UploadedViewController: PCViewController, UserEpisodeDetailProtocol {
         }
 
         return action
-    }
-
-    @objc func updateHeaderView() {
-        headerView.update()
     }
 
     @objc func uploadCompletedRefresh(notification: Notification) {

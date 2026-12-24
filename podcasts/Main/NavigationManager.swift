@@ -63,11 +63,19 @@ class NavigationManager {
     static let settingsAppearanceShowThemeKey = "appearanceShowThemeKey"
     static let settingsProfileKey = "profilePage"
     static let profileRowKey = "profileRow"
+    static let profileRowStatsKey = "stats"
     static let profileRowDownloadsKey = "downloads"
+    static let profileRowFilesKey = "files"
+    static let profileRowStarredKey = "starred"
+    static let profileRowBookmarksKey = "bookmarks"
+    static let profileRowListeningHistoryKey = "history"
+    static let profileRowHelpKey = "help"
     static let profileRowEndOfYearKey = "playback"
     static let settingsHeadphoneKey = "headphoneSettings"
     static let settingsRedeemGuestPassKey = "redeemGuestPassPage"
     static let redeemGuestPassURLKey = "redeemGuestPassURLKey"
+
+    static let analyticsSourceKey = "analyticsSourceKey"
 
     static let deviceApprovePageKey = "deviceApprovePageKey"
     static let deviceApproveCodeKey = "deviceApproveCodeKey"
@@ -92,7 +100,6 @@ class NavigationManager {
     static let shared = NavigationManager()
 
     private weak var mainController: NavigationProtocol?
-    var dimmingView: UIView?
     var miniPlayer: MiniPlayerViewController?
 
     private var lastNavKey = ""
@@ -298,16 +305,40 @@ class NavigationManager {
             mainController?.navigateToProfile(row: nil, animated: animated)
             return
         }
-        if row == NavigationManager.profileRowDownloadsKey {
+        switch row {
+        case NavigationManager.profileRowStatsKey:
+            mainController?.navigateToProfile(row: .allStats, animated: animated)
+        case NavigationManager.profileRowDownloadsKey:
             mainController?.navigateToProfile(row: .downloaded, animated: animated)
-        }
-        if row == NavigationManager.profileRowEndOfYearKey {
-            mainController?.navigateToProfile(row: .endOfYearPrompt, animated: animated)
+        case NavigationManager.profileRowFilesKey:
+            mainController?.navigateToProfile(row: .uploadedFiles, animated: animated)
+        case NavigationManager.profileRowStarredKey:
+            mainController?.navigateToProfile(row: .starred, animated: animated)
+        case NavigationManager.profileRowBookmarksKey:
+            mainController?.navigateToProfile(row: .bookmarks, animated: animated)
+        case NavigationManager.profileRowListeningHistoryKey:
+            mainController?.navigateToProfile(row: .listeningHistory, animated: animated)
+        case NavigationManager.profileRowHelpKey:
+            mainController?.navigateToProfile(row: .help, animated: animated)
+        case NavigationManager.profileRowEndOfYearKey:
+            // A deep link can arrive out of season, or for a user the Profile banner isn't shown to,
+            // so check the same rule the banner uses before opening the stories.
+            Task { @MainActor [weak self] in
+                let canShowPlayback = await Playback2026.checkEligibility()
+                let source: String? = data?[NavigationManager.analyticsSourceKey] as? String
+                if canShowPlayback {
+                    self?.mainController?.navigateToProfile(row: .playback2026Banner, source: source, animated: animated)
+                } else {
+                    Toast.show(L10n.playbackNotAvailable)
+                }
+            }
+        default:
+            mainController?.navigateToProfile(row: nil, animated: animated)
         }
     }
 
-    func showNotificationsPermissionsModal() {
-        mainController?.showNotificationsPermissions()
+    func showNotificationsPermissionsModal(isNewAccount: Bool) {
+        mainController?.showNotificationsPermissions(isNewAccount: isNewAccount)
     }
 }
 

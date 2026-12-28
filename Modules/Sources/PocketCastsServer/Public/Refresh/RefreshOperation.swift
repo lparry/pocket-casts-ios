@@ -168,7 +168,7 @@ class RefreshOperation: Operation, @unchecked Sendable {
                 }
 
                 // store episodes that we might possibly add to Up Next for processing after a sync
-                if podcast.autoAddToUpNextOn() {
+                if podcast.autoAddToUpNextOn(), !ServerSettings.isAutoAddPaused(podcastUuid: podcast.uuid, episodePublished: episode.publishedDate) {
                     DataManager.shared.autoAddCandidates.add(podcastUUID: podcast.uuid, episodeUUID: episode.uuid)
                 }
 

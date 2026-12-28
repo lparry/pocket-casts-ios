@@ -2482,6 +2482,15 @@
 /* Section header that displays all of the Podcasts that will automatically add new episodes to the Up Next Queue. */
 "settings_auto_add_podcasts" = "Auto-Add Podcasts";
 
+/* Podcast setting that stops adding the podcast's new episodes to Up Next automatically until a date. The date, or 'Off', is shown next to it. Also the title of the screen where the date is chosen. */
+"settings_auto_add_pause_until" = "Pause Until";
+
+/* Explains what choosing a date to pause automatically adding a podcast's new episodes to Up Next does. */
+"settings_auto_add_pause_until_description" = "Episodes released before this date won’t be added to Up Next automatically, even after the pause ends.";
+
+/* Button that ends the pause on automatically adding a podcast's new episodes to Up Next before its date. */
+"settings_auto_add_pause_resume_now" = "Resume Now";
+
 /* A common string used throughout the app. Refers to the Auto Archive settings menu */
 "settings_auto_archive" = "Auto Archive";
 

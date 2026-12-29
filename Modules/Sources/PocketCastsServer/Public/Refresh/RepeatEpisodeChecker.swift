@@ -54,9 +54,8 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
         }
 
         do {
-            let answer = try await Self.modelAnswer(title: title, released: released, showNotes: showNotes)
-            let result = RepeatEpisodePrompt.result(fromAnswer: answer)
-            FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is \(result), the model answered \(answer.prefix(40))")
+            let (result, evidence) = try await RepeatEpisodePrompt.judge(title: title, released: released, showNotes: showNotes, ask: Self.askModel)
+            FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is \(result), the model quoted: \(evidence.prefix(200))")
             // Without show notes the answer is only a guess from the title, so it's made again once they're there
             if showNotes != nil {
                 RepeatEpisodeStore.shared.save(isRepeat: result == .isRepeat, episodeUuid: episodeUuid)
@@ -85,11 +84,10 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
     }
 
     /// The permissive guardrails keep episodes about crime or violent news from being refused. They only apply to plain text,
-    /// so the answer is a word instead of a generated type.
+    /// so the answers are text instead of generated types.
     @available(iOS 26, *)
-    static func modelAnswer(title: String?, released: Date?, showNotes: String?) async throws -> String {
-        let session = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), instructions: RepeatEpisodePrompt.instructions)
-        let prompt = RepeatEpisodePrompt.prompt(title: title, released: released, showNotes: showNotes)
+    @Sendable static func askModel(instructions: String, prompt: String) async throws -> String {
+        let session = LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), instructions: instructions)
         return try await session.respond(to: prompt, options: GenerationOptions(samplingMode: .greedy)).content
     }
 
@@ -108,32 +106,72 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
 
 enum RepeatEpisodePrompt {
     /// Raise this when the prompt changes, so that episodes are checked again with the new one
-    static let version = 1
+    static let version = 2
 
     /// Keeps the prompt within the on-device model's small context. Most show notes are much shorter.
     static let maxShowNotesLength = 5000
 
-    static let instructions = """
-    You decide whether a podcast episode is a repeat, from its title, release date and show notes.
+    /// The first question. Asking for the words themselves, instead of a verdict, keeps the model from taking an episode about
+    /// something old for an old episode.
+    static let evidenceInstructions = """
+    You look for the words that say a podcast episode was released before and is being released again.
 
-    Answer REPEAT if the episode itself was released before and is being released again: a rerun, replay, rebroadcast, \
-    encore, re-release, republished episode, or one from the archive. Show notes often say so in passing, like:
+    Copy those words exactly from the TITLE or the SHOW NOTES, at most one sentence. They often look like:
     - "This episode originally aired on March 14th, 2023."
+    - "First published 14 July, 2026"
     - "The show is back for a second season, so today we're revisiting our conversation about it."
     - "We're on a break, so here's one of our favorites from last year."
+    - "Replay:", "Encore:" or "Best of 2026:" at the start of a title
 
-    If the show notes say when the episode first aired or was first published, compare that with RELEASED. Well before \
-    RELEASED means REPEAT. The same day, or a few days before, means NEW, since some shows go out on the radio first.
+    The words have to be about this podcast episode. Dates and events in the story it tells don't count.
+
+    If there are no such words, which is true for most episodes, answer NONE. Answer with only the copied words or NONE.
+    """
+
+    /// The second question, about nothing but the words from the first
+    static let verdictInstructions = """
+    You are given WORDS from the title or description of a podcast episode, and the date the episode was RELEASED. \
+    Decide whether the WORDS say that the episode itself was released before and is being released again.
+
+    Answer REPEAT if they call it a rerun, replay, rebroadcast, encore, re-release, republished episode, a pick or \
+    favorite from earlier, or a conversation that is being revisited, or if they say it first aired or was first \
+    published well before RELEASED.
 
     Answer NEW for everything else, including:
-    - A new episode about something old, like "a reporter revisits an unsolved murder".
-    - A new episode about a film, series or concert that is itself a rerun, a remake, a re-release or an encore.
-    - A new episode that follows up on earlier ones, or plays clips from them.
-    - Show notes that only link to or recommend earlier episodes.
-    - Show notes that don't say either way.
+    - An old event, like "the 2018 scandal" or "eight years after it happened".
+    - A new look at something old, like "a reporter revisits an unsolved murder".
+    - A film, series or concert that is itself a rerun, a remake, a re-release or an encore.
+    - A link to, a follow-up on, or clips from earlier episodes.
+    - A first air date that is the same day as RELEASED or a few days before, since some shows go out on the radio first.
 
     Answer with only one word: REPEAT or NEW.
     """
+
+    /// Only a repeat if the model finds words that say so, they really are in the title or show notes, and they still say so by themselves
+    static func judge(title: String?, released: Date?, showNotes: String?, ask: (_ instructions: String, _ prompt: String) async throws -> String) async throws -> (result: RepeatCheckResult, evidence: String) {
+        let evidence = try await ask(evidenceInstructions, prompt(title: title, released: released, showNotes: showNotes))
+        guard isQuote(evidence, title: title, showNotes: showNotes) else { return (.isNew, evidence) }
+
+        let verdict = try await ask(verdictInstructions, """
+        RELEASED: \(released.map(releaseDate) ?? "unknown")
+        WORDS: \(evidence)
+        """)
+        return (result(fromAnswer: verdict), evidence)
+    }
+
+    /// Ignores punctuation, spacing and case, which the model doesn't always copy exactly
+    static func isQuote(_ evidence: String, title: String?, showNotes: String?) -> Bool {
+        let words = words(in: evidence)
+        guard !words.isEmpty, words != ["none"] else { return false }
+
+        return [title, showNotes].contains { text in
+            " \(Self.words(in: text ?? "").joined(separator: " ")) ".contains(" \(words.joined(separator: " ")) ")
+        }
+    }
+
+    private static func words(in text: String) -> [String] {
+        text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    }
 
     static func prompt(title: String?, released: Date?, showNotes: String?) -> String {
         """

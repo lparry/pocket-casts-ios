@@ -83,6 +83,29 @@ final class SkipRepeatsTests: XCTestCase {
         }
     }
 
+    func testARepeatNeedsWordsFromTheEpisodeThatSayItIsOne() async throws {
+        let showNotes = "The man at the centre of the 2018 scandal. First published 14 July, 2026"
+        let cases: [(quote: String, verdict: String, expected: RepeatCheckResult, questions: Int)] = [
+            ("\"first published 14 July 2026.\"", "REPEAT", .isRepeat, 2),
+            ("the 2018 scandal", "NEW", .isNew, 2),
+            ("This episode originally aired in 2018", "REPEAT", .isNew, 1),
+            ("NONE", "REPEAT", .isNew, 1),
+            ("", "REPEAT", .isNew, 1)
+        ]
+        for testCase in cases {
+            var prompts: [String] = []
+            let (result, _) = try await RepeatEpisodePrompt.judge(title: "Title", released: nil, showNotes: showNotes) { _, prompt in
+                prompts.append(prompt)
+                return prompts.count == 1 ? testCase.quote : testCase.verdict
+            }
+            XCTAssertEqual(result, testCase.expected, testCase.quote)
+            XCTAssertEqual(prompts.count, testCase.questions, testCase.quote)
+            if prompts.count == 2 {
+                XCTAssertFalse(prompts[1].contains("The man at the centre"), "The second question is only about the quote")
+            }
+        }
+    }
+
     func testShowNotesBecomePlainText() {
         let showInfo = #"{"uuid": "1", "show_notes": "<p>This episode <b>originally</b> aired in&nbsp;2016.</p>\n<p>Q&amp;A</p>"}"#
 
@@ -145,7 +168,7 @@ final class SkipRepeatsTests: XCTestCase {
         }
         // Simulators on a Mac without the model still say that it's available
         do {
-            _ = try await RepeatEpisodeChecker.modelAnswer(title: "Test", released: nil, showNotes: nil)
+            _ = try await RepeatEpisodeChecker.askModel(instructions: "Answer with one word.", prompt: "Test")
         } catch {
             throw XCTSkip("The on-device model can't run here: \(error)")
         }
@@ -157,6 +180,7 @@ final class SkipRepeatsTests: XCTestCase {
             ("It's A Wonderful Life", "It's the holiday season, so we thought it was a perfect time to revisit our discussion about the movie.", .isRepeat),
             ("Replay: How to sleep better", "A sleep scientist on what keeps us awake, and what to do about it.", .isRepeat),
             ("2026 Picks: Are Chinese EVs a national security risk?", "A cyber security expert on what could be done to the cars. First published 14 July, 2026", .isRepeat),
+            ("Can Pat Cummins survive Sandpapergate?", "The captain is under pressure following an essay by the man at the centre of the 2018 Sandpaper scandal. It's the latest in a string of revelations, eight years after it rocked Australian cricket.", .isNew),
             ("Think Fast", "This episode originally aired on December 25th, 2026. Two stories about quick thinking.", .isNew),
             ("The Coldest Case - Episode 1", "An investigative reporter revisits the murder of a college student, a long unsolved case from her hometown.", .isNew),
             ("Wisdom of the Ages", "In this hour, stories about growing up and revisiting aspects of childhood.", .isNew),
@@ -164,8 +188,8 @@ final class SkipRepeatsTests: XCTestCase {
             ("One year later", "The mayor took office a year ago. What has changed since? Produced by our metro team.", .isNew)
         ]
         for episode in episodes {
-            let answer = try await RepeatEpisodeChecker.modelAnswer(title: episode.title, released: released, showNotes: episode.showNotes)
-            XCTAssertEqual(RepeatEpisodePrompt.result(fromAnswer: answer), episode.expected, "\(episode.title): \(answer)")
+            let (result, evidence) = try await RepeatEpisodePrompt.judge(title: episode.title, released: released, showNotes: episode.showNotes, ask: RepeatEpisodeChecker.askModel)
+            XCTAssertEqual(result, episode.expected, "\(episode.title): \(evidence)")
         }
     }
 

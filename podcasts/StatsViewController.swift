@@ -77,7 +77,7 @@ class StatsViewController: UIViewController, UITableViewDelegate, UITableViewDat
         case .header, .heatmap, .timeSavedTotal:
             return 1
         case .timeSavedBreakdown:
-            return 4
+            return 4 + StatsCell.adZappingRowCount
         }
     }
 
@@ -149,6 +149,7 @@ class StatsViewController: UIViewController, UITableViewDelegate, UITableViewDat
         case .timeSavedBreakdown:
             let castCell = tableView.dequeueReusableCell(withIdentifier: statsCellId, for: indexPath) as! StatsCell
             castCell.showIcon()
+            if indexPath.row == 4 { return castCell.showingAdZappingTime() }
             if indexPath.row == 0 {
                 castCell.statName.text = L10n.statsSkipping
                 castCell.statsIcon.image = UIImage(named: "stats_skipping")

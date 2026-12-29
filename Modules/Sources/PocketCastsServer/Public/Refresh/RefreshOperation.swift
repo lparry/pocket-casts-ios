@@ -1,3 +1,4 @@
+import os
 import PocketCastsDataModel
 import PocketCastsUtils
 import UIKit
@@ -9,6 +10,10 @@ class RefreshOperation: Operation, @unchecked Sendable {
 
     private let createdDate = Date()
 
+    private let repeatChecker: RepeatEpisodeChecking
+
+    private static let repeatCheckTimeout: TimeInterval = 30
+
     private lazy var apiQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
@@ -16,7 +21,8 @@ class RefreshOperation: Operation, @unchecked Sendable {
         return queue
     }()
 
-    init(result: RefreshResult, completionHandler: ((RefreshFetchResult) -> Void)?) {
+    init(result: RefreshResult, completionHandler: ((RefreshFetchResult) -> Void)?, repeatChecker: RepeatEpisodeChecking = RepeatEpisodeChecker()) {
+        self.repeatChecker = repeatChecker
         refreshResult = result
         self.completionHandler = completionHandler
         super.init()
@@ -202,7 +208,7 @@ class RefreshOperation: Operation, @unchecked Sendable {
         apiQueue.cancelAllOperations()
     }
 
-    private func processAutoAddUpNextCandidates() {
+    func processAutoAddUpNextCandidates() {
         // look through our candidate episodes that are new and should be added to Up Next, and add any that haven't been played or archived as part of the sync
         let upNextLimit = ServerSettings.autoAddToUpNextLimit()
 
@@ -212,6 +218,8 @@ class RefreshOperation: Operation, @unchecked Sendable {
             let startingCount = ServerConfig.shared.playbackDelegate?.upNextQueueCount ?? 0
             FileLog.shared.addMessage("Checking for auto add to up next episodes in \(autoAddCandidates.count) podcasts that have been updated with auto add to up next turned on limit is \(upNextLimit) starting count is \(startingCount)")
         }
+
+        var postponedEpisodeUuids = Set<String>()
 
         for candidate in autoAddCandidates {
             // Ignore any podcasts that no longer have the setting enabled
@@ -223,6 +231,19 @@ class RefreshOperation: Operation, @unchecked Sendable {
             let toTop = candidate.autoAddToUpNextSetting == .addFirst
 
             guard let episode = DataManager.shared.findEpisode(uuid: episodeUuid), !episode.played(), !episode.archived, let inUpNext = ServerConfig.shared.playbackDelegate?.inUpNext(episode: episode), inUpNext == false else { continue }
+
+            if ServerSettings.autoAddSkipsRepeats(podcastUuid: episode.podcastUuid) {
+                switch checkForRepeat(episode) {
+                case .isRepeat:
+                    FileLog.shared.addMessage("Not adding \(episode.displayableTitle()) to Up Next, it's a repeat")
+                    continue
+                case .tryLater:
+                    postponedEpisodeUuids.insert(episodeUuid)
+                    continue
+                case .isNew:
+                    break
+                }
+            }
 
             let currentCount = ServerConfig.shared.playbackDelegate?.upNextQueueCount ?? 0
             if currentCount < upNextLimit {
@@ -244,6 +265,33 @@ class RefreshOperation: Operation, @unchecked Sendable {
         //
         // There is a chance that some candidates are invalid and were not processed. We'll solve this by deleting all
         // of the candidates from the DB to ensure there are no ghost episodes left over.
+        //
+        // Any that are waiting to be checked for being a repeat stay for the next refresh.
+        guard postponedEpisodeUuids.isEmpty else {
+            for candidate in autoAddCandidates where !postponedEpisodeUuids.contains(candidate.episodeUuid) {
+                DataManager.shared.autoAddCandidates.remove(candidate)
+            }
+            return
+        }
         DataManager.shared.autoAddCandidates.clearAll()
+    }
+
+    /// Blocks this operation's thread until the check is done. One that takes too long counts as new.
+    private func checkForRepeat(_ episode: Episode) -> RepeatCheckResult {
+        let result = OSAllocatedUnfairLock(initialState: RepeatCheckResult.isNew)
+        let semaphore = DispatchSemaphore(value: 0)
+        let (podcastUuid, episodeUuid, title, released) = (episode.podcastUuid, episode.uuid, episode.title, episode.publishedDate)
+        let task = Task.detached(priority: .userInitiated) { [repeatChecker] in
+            let checked = await repeatChecker.check(podcastUuid: podcastUuid, episodeUuid: episodeUuid, title: title, released: released)
+            result.withLock { $0 = checked }
+            semaphore.signal()
+        }
+
+        if semaphore.wait(timeout: .now() + Self.repeatCheckTimeout) == .timedOut {
+            FileLog.shared.addMessage("Checking whether \(episode.displayableTitle()) is a repeat took too long, treating it as new")
+            task.cancel()
+            return .isNew
+        }
+        return result.withLock { $0 }
     }
 }

@@ -26,10 +26,14 @@ extension PodcastSettingsViewController: UITableViewDataSource, UITableViewDeleg
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        tableData()[section].count
+        tableData()[section].count + (section == skipRepeatsIndexPath()?.section ? 1 : 0)
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if indexPath == skipRepeatsIndexPath() {
+            return skipRepeatsCell(tableView, for: indexPath)
+        }
+
         let row = tableData()[indexPath.section][indexPath.row]
 
         switch row {
@@ -202,6 +206,8 @@ extension PodcastSettingsViewController: UITableViewDataSource, UITableViewDeleg
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
+
+        if indexPath == skipRepeatsIndexPath() { return }
 
         let row = tableData()[indexPath.section][indexPath.row]
         if row == .upNextPosition {
@@ -384,6 +390,14 @@ extension PodcastSettingsViewController: UITableViewDataSource, UITableViewDeleg
             PodcastManager.shared.setNotificationsEnabled(podcast: self.podcast, enabled: sender.isOn)
             NotificationCenter.postOnMainThread(notification: Constants.Notifications.podcastUpdated, object: podcast.uuid)
         }
+    }
+
+    /// The row that skips repeats, after the other Up Next rows. It isn't a `TableRow`, so other branches can add to that enum
+    /// without conflicts.
+    private func skipRepeatsIndexPath() -> IndexPath? {
+        let data = tableData()
+        guard podcast.autoAddToUpNextOn(), let section = data.firstIndex(where: { $0.first == .upNext }) else { return nil }
+        return IndexPath(row: data[section].count, section: section)
     }
 
     private func tableData() -> [[TableRow]] {

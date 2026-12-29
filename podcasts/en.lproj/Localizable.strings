@@ -2482,6 +2482,12 @@
 /* Section header that displays all of the Podcasts that will automatically add new episodes to the Up Next Queue. */
 "settings_auto_add_podcasts" = "Auto-Add Podcasts";
 
+/* Podcast setting that keeps repeats of earlier episodes from being added to Up Next automatically with the podcast's new episodes. */
+"settings_auto_add_skip_repeats" = "Skip Repeats";
+
+/* Message shown when trying to turn on skipping repeats on a device where Apple Intelligence can't be used. 'Apple Intelligence' is an Apple product name. */
+"settings_auto_add_skip_repeats_unavailable" = "Finding repeats needs Apple Intelligence, which isn’t available or isn’t turned on.";
+
 /* A common string used throughout the app. Refers to the Auto Archive settings menu */
 "settings_auto_archive" = "Auto Archive";
 

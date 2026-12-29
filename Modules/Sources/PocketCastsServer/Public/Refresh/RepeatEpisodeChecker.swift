@@ -1,4 +1,5 @@
 import Foundation
+import os
 import PocketCastsDataModel
 import PocketCastsUtils
 #if os(iOS)
@@ -32,8 +33,8 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
         return false
     }
 
-    /// An episode that can't be judged counts as new, so that new episodes are never lost. Only the model's own answers are
-    /// remembered in `RepeatEpisodeStore`.
+    /// An episode that can't be judged counts as new, so that new episodes are never lost. Only answers from the
+    /// show notes are remembered in `RepeatEpisodeStore`.
     public func check(podcastUuid: String, episodeUuid: String, title: String?, released: Date?) async -> RepeatCheckResult {
         #if os(iOS)
         if let isRepeat = RepeatEpisodeStore.shared.isRepeat(episodeUuid: episodeUuid) {
@@ -55,7 +56,7 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
 
         do {
             let (result, evidence) = try await RepeatEpisodePrompt.judge(title: title, released: released, showNotes: showNotes, ask: Self.askModel)
-            FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is \(result), the model quoted: \(evidence.prefix(200))")
+            FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is \(result), from: \(evidence.prefix(300))")
             // Without show notes the answer is only a guess from the title, so it's made again once they're there
             if showNotes != nil {
                 RepeatEpisodeStore.shared.save(isRepeat: result == .isRepeat, episodeUuid: episodeUuid)
@@ -73,14 +74,18 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
     }
 
     #if os(iOS)
-    /// Uses the podcast's show notes from an earlier load if the episode is in them. nil if it has none, throws if they can't be loaded.
-    private static func loadShowNotes(podcastUuid: String, episodeUuid: String) async throws -> String? {
-        if let cached = try await showInfoRetriever.loadEpisodeDataFromCache(for: podcastUuid, episodeUuid: episodeUuid, useCacheOnly: true) {
-            return RepeatEpisodePrompt.showNotes(fromShowInfo: cached)
-        }
+    /// The show notes of the podcast that was checked last. They come in one file for all of its episodes, so this saves
+    /// downloading it again for each one.
+    private static let latestShowNotes = OSAllocatedUnfairLock(initialState: (podcastUuid: "", episodes: [String: String]()))
 
-        let podcastShowInfo = try await showInfoRetriever.loadShowInfoData(for: podcastUuid)
-        return RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: podcastShowInfo, episodeUuid: episodeUuid)
+    /// nil if the episode has none, throws if they can't be loaded
+    private static func loadShowNotes(podcastUuid: String, episodeUuid: String) async throws -> String? {
+        let latest = latestShowNotes.withLock { $0.podcastUuid == podcastUuid ? $0.episodes[episodeUuid] : nil }
+        if let latest { return RepeatEpisodePrompt.plainText(fromHtml: latest) }
+
+        let episodes = RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: try await showInfoRetriever.loadShowInfoData(for: podcastUuid))
+        latestShowNotes.withLock { $0 = (podcastUuid, episodes) }
+        return episodes[episodeUuid].map(RepeatEpisodePrompt.plainText)
     }
 
     /// The permissive guardrails keep episodes about crime or violent news from being refused. They only apply to plain text,
@@ -106,80 +111,48 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
 
 enum RepeatEpisodePrompt {
     /// Raise this when the prompt changes, so that episodes are checked again with the new one
-    static let version = 2
+    static let version = 3
 
-    /// Keeps the prompt within the on-device model's small context. Most show notes are much shorter.
-    static let maxShowNotesLength = 5000
+    /// Keeps the prompt within the on-device model's small context
+    static let maxSentencesLength = 5000
 
-    /// The first question. Asking for the words themselves, instead of a verdict, keeps the model from taking an episode about
-    /// something old for an old episode.
-    static let evidenceInstructions = """
-    You look for the words that say a podcast episode was released before and is being released again.
+    static let instructions = """
+    You are given the TITLE of a podcast episode, the date it was RELEASED, and SENTENCES from its title and description. \
+    Decide whether they say that the episode itself was released before and is being released again.
 
-    Copy those words exactly from the TITLE or the SHOW NOTES, at most one sentence. They often look like:
-    - "This episode originally aired on March 14th, 2023."
-    - "First published 14 July, 2026"
+    Answer REPEAT if they call it a rerun, replay, rebroadcast, encore, re-release, republished episode, or a pick or \
+    favorite from earlier, if it's a conversation that is being revisited, or if they say it first aired or was first \
+    published well before RELEASED. For example:
     - "The show is back for a second season, so today we're revisiting our conversation about it."
     - "We're on a break, so here's one of our favorites from last year."
-    - "Replay:", "Encore:" or "Best of 2026:" at the start of a title
-
-    The words have to be about this podcast episode. Dates and events in the story it tells don't count.
-
-    If there are no such words, which is true for most episodes, answer NONE. Answer with only the copied words or NONE.
-    """
-
-    /// The second question, about nothing but the words from the first
-    static let verdictInstructions = """
-    You are given WORDS from the title or description of a podcast episode, and the date the episode was RELEASED. \
-    Decide whether the WORDS say that the episode itself was released before and is being released again.
-
-    Answer REPEAT if they call it a rerun, replay, rebroadcast, encore, re-release, republished episode, a pick or \
-    favorite from earlier, or a conversation that is being revisited, or if they say it first aired or was first \
-    published well before RELEASED.
 
     Answer NEW for everything else, including:
-    - An old event, like "the 2018 scandal" or "eight years after it happened".
     - A new look at something old, like "a reporter revisits an unsolved murder".
     - A film, series or concert that is itself a rerun, a remake, a re-release or an encore.
+    - A list of favorites or picks that is new, like "our critics share their favorite films of the year".
     - A link to, a follow-up on, or clips from earlier episodes.
     - A first air date that is the same day as RELEASED or a few days before, since some shows go out on the radio first.
 
     Answer with only one word: REPEAT or NEW.
     """
 
-    /// Only a repeat if the model finds words that say so, they really are in the title or show notes, and they still say so by themselves
     static func judge(title: String?, released: Date?, showNotes: String?, ask: (_ instructions: String, _ prompt: String) async throws -> String) async throws -> (result: RepeatCheckResult, evidence: String) {
-        let evidence = try await ask(evidenceInstructions, prompt(title: title, released: released, showNotes: showNotes))
-        guard isQuote(evidence, title: title, showNotes: showNotes) else { return (.isNew, evidence) }
+        let sentences = RepeatEpisodeEvidence.sentences(title: title, showNotes: showNotes)
+        let evidence = sentences.joined(separator: "\n")
+        guard !sentences.isEmpty else { return (.isNew, "no replay wording") }
+        if RepeatEpisodeEvidence.saysItWasReleasedEarlier(sentences, released: released) { return (.isRepeat, evidence) }
 
-        let verdict = try await ask(verdictInstructions, """
-        RELEASED: \(released.map(releaseDate) ?? "unknown")
-        WORDS: \(evidence)
-        """)
-        return (result(fromAnswer: verdict), evidence)
+        let answer = try await ask(instructions, prompt(title: title, released: released, sentences: sentences))
+        return (result(fromAnswer: answer), evidence)
     }
 
-    /// Ignores punctuation, spacing and case, which the model doesn't always copy exactly
-    static func isQuote(_ evidence: String, title: String?, showNotes: String?) -> Bool {
-        let words = words(in: evidence)
-        guard !words.isEmpty, words != ["none"] else { return false }
-
-        return [title, showNotes].contains { text in
-            " \(Self.words(in: text ?? "").joined(separator: " ")) ".contains(" \(words.joined(separator: " ")) ")
-        }
-    }
-
-    private static func words(in text: String) -> [String] {
-        text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
-    }
-
-    static func prompt(title: String?, released: Date?, showNotes: String?) -> String {
+    static func prompt(title: String?, released: Date?, sentences: [String]) -> String {
         """
         TITLE: \(title ?? "")
         RELEASED: \(released.map(releaseDate) ?? "unknown")
 
-        SHOW NOTES:
-        \(shortened(showNotes ?? ""))
+        SENTENCES:
+        \(sentences.map { "- \($0)" }.joined(separator: "\n").prefix(maxSentencesLength))
         """
     }
 
@@ -192,37 +165,28 @@ enum RepeatEpisodePrompt {
         answer.trimmingCharacters(in: CharacterSet.letters.inverted).uppercased().hasPrefix("REPEAT") ? .isRepeat : .isNew
     }
 
-    /// The show notes as plain text, from an episode's JSON in the show notes endpoint
-    static func showNotes(fromShowInfo showInfo: String?) -> String? {
-        guard let data = showInfo?.data(using: .utf8),
-              let episode = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let html = episode["show_notes"] as? String else { return nil }
-
-        return plainText(fromHtml: html)
-    }
-
-    /// The show notes of one episode as plain text, from the show notes endpoint's JSON for the whole podcast
-    static func showNotes(fromPodcastShowInfo data: Data, episodeUuid: String) -> String? {
+    /// Each episode's show notes by its uuid, from the show notes endpoint's JSON for the whole podcast
+    static func showNotes(fromPodcastShowInfo data: Data) -> [String: String] {
         let showInfo = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        let episodes = (showInfo?["podcast"] as? [String: Any])?["episodes"] as? [[String: Any]]
-        let episode = episodes?.first { $0["uuid"] as? String == episodeUuid }
-        return (episode?["show_notes"] as? String).map(plainText)
+        let episodes = (showInfo?["podcast"] as? [String: Any])?["episodes"] as? [[String: Any]] ?? []
+        return episodes.reduce(into: [:]) { result, episode in
+            guard let uuid = episode["uuid"] as? String else { return }
+            result[uuid] = episode["show_notes"] as? String
+        }
     }
 
-    private static func plainText(fromHtml html: String) -> String {
+    static func plainText(fromHtml html: String) -> String {
         html
+            // Paragraphs often have no full stop, so they'd run into the next one
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "<(br|/p|/div|/li|/h[1-6])\\b[^>]*>", with: "\n", options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
             .replacingOccurrences(of: "&nbsp;", with: " ")
             .replacingOccurrences(of: "&#39;", with: "'")
             .replacingOccurrences(of: "&quot;", with: "\"")
             .replacingOccurrences(of: "&amp;", with: "&")
-            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-    }
-
-    /// Long show notes lose their middle, since the start and the end are where a repeat is mentioned
-    private static func shortened(_ showNotes: String) -> String {
-        guard showNotes.count > maxShowNotesLength else { return showNotes }
-        return "\(showNotes.prefix(maxShowNotesLength * 3 / 4)) … \(showNotes.suffix(maxShowNotesLength / 4))"
+            .replacingOccurrences(of: "[^\\S\n]+", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: " ?\n[ \n]*", with: "\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

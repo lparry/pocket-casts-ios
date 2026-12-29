@@ -83,42 +83,43 @@ final class SkipRepeatsTests: XCTestCase {
         }
     }
 
-    func testARepeatNeedsWordsFromTheEpisodeThatSayItIsOne() async throws {
-        let showNotes = "The man at the centre of the 2018 scandal. First published 14 July, 2026"
-        let cases: [(quote: String, verdict: String, expected: RepeatCheckResult, questions: Int)] = [
-            ("\"first published 14 July 2026.\"", "REPEAT", .isRepeat, 2),
-            ("the 2018 scandal", "NEW", .isNew, 2),
-            ("This episode originally aired in 2018", "REPEAT", .isNew, 1),
-            ("NONE", "REPEAT", .isNew, 1),
-            ("", "REPEAT", .isNew, 1)
+    /// The model isn't asked when the wording is missing, or when it gives a full date from well before the release
+    func testTheModelIsOnlyAskedAboutUnclearWording() async throws {
+        let released = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30)))
+        let cummins = "An essay by the man at the centre of the 2018 Sandpaper scandal.\nIt's the latest in a string of revelations, eight years after it rocked Australian cricket."
+        let cases: [(title: String, showNotes: String, asked: String?, expected: RepeatCheckResult)] = [
+            ("2026 Picks: Are Chinese EVs a national security risk?", "On the cars.\nFirst published 14 July, 2026\nFeatured:", nil, .isRepeat),
+            ("Guiding Lights", "Stories. This episode originally aired on October 25th, 2022. Hosted by Jay.", nil, .isRepeat),
+            ("Can Pat Cummins survive Sandpapergate?", cummins, nil, .isNew),
+            ("Think Fast", "This episode originally aired on December 28th, 2026.", "- This episode originally aired on December 28th, 2026.", .isRepeat),
+            ("The Show", "About a show. The show is back, so we're revisiting our talk.", "- The show is back, so we're revisiting our talk.", .isRepeat),
+            ("The Show", "It first aired on March 3, 1994 and changed television.", "- It first aired on March 3, 1994 and changed television.", .isRepeat)
         ]
         for testCase in cases {
             var prompts: [String] = []
-            let (result, _) = try await RepeatEpisodePrompt.judge(title: "Title", released: nil, showNotes: showNotes) { _, prompt in
+            let (result, _) = try await RepeatEpisodePrompt.judge(title: testCase.title, released: released, showNotes: testCase.showNotes) { _, prompt in
                 prompts.append(prompt)
-                return prompts.count == 1 ? testCase.quote : testCase.verdict
+                return "REPEAT"
             }
-            XCTAssertEqual(result, testCase.expected, testCase.quote)
-            XCTAssertEqual(prompts.count, testCase.questions, testCase.quote)
-            if prompts.count == 2 {
-                XCTAssertFalse(prompts[1].contains("The man at the centre"), "The second question is only about the quote")
+            XCTAssertEqual(result, testCase.expected, testCase.showNotes)
+            XCTAssertEqual(prompts.count, testCase.asked == nil ? 0 : 1, testCase.showNotes)
+            if let asked = testCase.asked {
+                XCTAssertTrue(try XCTUnwrap(prompts.first).hasSuffix("SENTENCES:\n" + asked), prompts.first ?? "")
             }
         }
     }
 
     func testShowNotesBecomePlainText() {
-        let showInfo = #"{"uuid": "1", "show_notes": "<p>This episode <b>originally</b> aired in&nbsp;2016.</p>\n<p>Q&amp;A</p>"}"#
+        let html = "<p>This episode <b>originally</b> aired in&nbsp;2016</p>\n<p>Q&amp;A</p>"
 
-        XCTAssertEqual(RepeatEpisodePrompt.showNotes(fromShowInfo: showInfo), "This episode originally aired in 2016. Q&A")
-        XCTAssertNil(RepeatEpisodePrompt.showNotes(fromShowInfo: nil))
+        XCTAssertEqual(RepeatEpisodePrompt.plainText(fromHtml: html), "This episode originally aired in 2016\nQ&A")
     }
 
-    func testShowNotesOfOneEpisodeOfAPodcast() {
-        let data = Data(#"{"podcast": {"episodes": [{"uuid": "1", "show_notes": "One"}, {"uuid": "2", "show_notes": "<p>First published 14 July</p>"}]}}"#.utf8)
+    func testShowNotesOfAPodcast() {
+        let data = Data(#"{"podcast": {"episodes": [{"uuid": "1", "show_notes": "One"}, {"uuid": "2"}, {"uuid": "3", "show_notes": "Three"}]}}"#.utf8)
 
-        XCTAssertEqual(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: data, episodeUuid: "2"), "First published 14 July")
-        XCTAssertNil(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: data, episodeUuid: "3"))
-        XCTAssertNil(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: Data("Not found".utf8), episodeUuid: "1"))
+        XCTAssertEqual(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: data), ["1": "One", "3": "Three"])
+        XCTAssertEqual(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: Data("Not found".utf8)), [:])
     }
 
     // MARK: - Store
@@ -142,21 +143,11 @@ final class SkipRepeatsTests: XCTestCase {
         XCTAssertNil(RepeatEpisodeStore(fileURL: file).isRepeat(episodeUuid: "repeat"))
     }
 
-    func testLongShowNotesKeepTheirStartAndEnd() {
-        let showNotes = "We're on a break. " + String(repeating: "x", count: 50000) + " Originally aired in 2016."
-
-        let prompt = RepeatEpisodePrompt.prompt(title: "Title", released: nil, showNotes: showNotes)
-
-        XCTAssertTrue(prompt.contains("We're on a break."))
-        XCTAssertTrue(prompt.contains("Originally aired in 2016."))
-        XCTAssertLessThan(prompt.count, RepeatEpisodePrompt.maxShowNotesLength + 100)
-    }
-
     func testPromptHasTheReleaseDate() throws {
         let released = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 3)))
 
-        XCTAssertTrue(RepeatEpisodePrompt.prompt(title: "Title", released: released, showNotes: nil).contains("RELEASED: December 3, 2026"))
-        XCTAssertTrue(RepeatEpisodePrompt.prompt(title: "Title", released: nil, showNotes: nil).contains("RELEASED: unknown"))
+        XCTAssertTrue(RepeatEpisodePrompt.prompt(title: "Title", released: released, sentences: []).contains("RELEASED: December 3, 2026"))
+        XCTAssertTrue(RepeatEpisodePrompt.prompt(title: "Title", released: nil, sentences: []).contains("RELEASED: unknown"))
     }
 
     // MARK: - Model

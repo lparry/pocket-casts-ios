@@ -40,6 +40,7 @@ final class AdZapPlayback {
         let unzapped = AdSkippingManager.shared.unzapAds(in: episode, skippingBackFrom: from, to: to)
         guard !unzapped.isEmpty else { return }
 
+        AdZapStats.shared.removeZaps(of: unzapped, in: episode.uuid)
         FileLog.shared.addMessage("Un-zapped \(unzapped.count) ads skipping back from \(from) to \(to) in \(episode.uuid)")
         let title = unzapped.count == 1 ? L10n.adSkippingUnzapped : L10n.adSkippingUnzappedPlural(unzapped.count.localized())
         Task { @MainActor in
@@ -86,6 +87,7 @@ final class AdZapPlayback {
         let skipTo = episodeDuration > 0 ? min(skip.end, episodeDuration) : skip.end
         FileLog.shared.addMessage("Skipping \(skip.spans.count) ads (\(skip.spans.map(\.kind.rawValue).joined(separator: ", "))) from \(time) to \(skipTo) in \(episode.uuid)")
         StatsManager.shared.addAutoSkipTime(skipTo - time)
+        AdZapStats.shared.addZap(from: time, to: skipTo, in: episode.uuid)
         playbackManager.seekTo(time: skipTo)
         AdZapSoundPlayer.shared.play(short: Self.isAtEpisodeEdge(skipFrom: skip.start, to: skipTo, duration: episodeDuration))
 
@@ -94,6 +96,7 @@ final class AdZapPlayback {
         Task { @MainActor in
             Toast.show(title, actions: [.init(title: L10n.adSkippingUndo) {
                 AdSkippingManager.shared.restore(skip.spans, in: episodeUuid)
+                AdZapStats.shared.removeZaps(of: skip.spans, in: episodeUuid)
                 guard playbackManager.currentEpisode?.uuid == episodeUuid else { return }
                 playbackManager.seekTo(time: time)
             }])

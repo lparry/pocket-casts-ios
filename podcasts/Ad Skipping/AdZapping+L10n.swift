@@ -205,6 +205,8 @@ extension L10n {
   static func adZappingErrorRepeated(_ p1: Any) -> String {
     return L10n.adZappingTr("ad_zapping_error_repeated", String(describing: p1), fallback: "%1$@ times")
   }
+  /// Row on the Stats screen, below Auto Skipping, for how much of the Auto Skipping time was ads skipped by Ad Zapping. Ad Zapping is the feature's name
+  static var adSkippingStats: String { return L10n.adZappingTr("ad_skipping_stats", fallback: "Including Ad Zapping") }
 
   private static func adZappingTr(_ key: String, _ args: CVarArg..., fallback value: String) -> String {
     let format = localizedFormat(key, "AdZapping", value)

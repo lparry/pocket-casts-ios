@@ -240,3 +240,6 @@
 
 /* How many times in a row an error happened, shown only when it's more than once. %1$@ is the number of times */
 "ad_zapping_error_repeated" = "%1$@ times";
+
+/* Row on the Stats screen, below Auto Skipping, for how much of the Auto Skipping time was ads skipped by Ad Zapping. Ad Zapping is the feature's name */
+"ad_skipping_stats" = "Including Ad Zapping";

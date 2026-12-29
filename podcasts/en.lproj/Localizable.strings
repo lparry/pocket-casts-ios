@@ -895,6 +895,9 @@
 /* Episode indicator that the current episode is a bonus episode. */
 "episode_indicator_bonus" = "Bonus";
 
+/* Episode indicator that the current episode was released before and is being released again, like a rerun. */
+"episode_indicator_replay" = "Replay";
+
 /* Episode indicator that the current episode is a trailer for an upcoming season of the podcast. '%1$@' is a placeholder for the season number. */
 "episode_indicator_season_trailer" = "Season %1$@ Trailer";
 

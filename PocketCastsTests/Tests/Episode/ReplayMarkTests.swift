@@ -1,0 +1,78 @@
+@testable import podcasts
+@testable import PocketCastsServer
+import PocketCastsDataModel
+import XCTest
+
+@MainActor
+final class ReplayMarkTests: XCTestCase {
+    // MARK: - Mark
+
+    func testOnlyReplaysAreMarkedInTheList() throws {
+        let replay = makeEpisode(), new = makeEpisode()
+        RepeatEpisodeStore.shared.save(isRepeat: true, episodeUuid: replay.uuid)
+        RepeatEpisodeStore.shared.save(isRepeat: false, episodeUuid: new.uuid)
+
+        let cell = try XCTUnwrap(UINib(nibName: "EpisodeCell", bundle: Bundle(for: EpisodeCell.self)).instantiate(withOwner: nil).first as? EpisodeCell)
+        cell.hidesArtwork = true
+
+        cell.populateFrom(episode: replay, tintColor: .red)
+        XCTAssertTrue(try XCTUnwrap(cell.dayName.text).hasSuffix(" • REPLAY"))
+        XCTAssertTrue(try XCTUnwrap(cell.accessibilityLabel).contains("REPLAY"))
+
+        // Cells are reused
+        cell.populateFrom(episode: new, tintColor: .red)
+        XCTAssertFalse(try XCTUnwrap(cell.dayName.text).contains("REPLAY"))
+    }
+
+    // MARK: - Finder
+
+    func testEachEpisodeOnScreenIsCheckedOnce() async {
+        let onScreen = makeEpisode(), scrolledAway = makeEpisode()
+        let done = expectation(description: "checked")
+        var checked: [String] = []
+        let finder = ReplayFinder(isAvailable: { true }, checker: { episode in
+            checked.append(episode.uuid)
+            if checked.count == 2 { done.fulfill() }
+            return .isNew
+        })
+        let last = makeEpisode()
+
+        finder.check(onScreen) { true }
+        finder.check(scrolledAway) { false }
+        finder.check(onScreen) { true }
+        finder.check(last) { true }
+
+        await fulfillment(of: [done], timeout: 5)
+        XCTAssertEqual(checked, [onScreen.uuid, last.uuid])
+    }
+
+    func testAnEpisodeThatCantBeCheckedYetIsCheckedAgain() async {
+        let episode = makeEpisode()
+        var results: [RepeatCheckResult] = [.tryLater, .isNew]
+        let finder = ReplayFinder(isAvailable: { true }, checker: { _ in results.removeFirst() })
+
+        for remaining in [1, 0, 0] {
+            finder.check(episode) { true }
+            try? await Task.sleep(for: .milliseconds(100))
+            XCTAssertEqual(results.count, remaining)
+        }
+    }
+
+    func testNothingIsCheckedWithoutTheModel() async {
+        let finder = ReplayFinder(isAvailable: { false }, checker: { _ in
+            XCTFail("Checked without the model")
+            return .isNew
+        })
+
+        finder.check(makeEpisode()) { true }
+        try? await Task.sleep(for: .milliseconds(100))
+    }
+
+    private func makeEpisode() -> Episode {
+        let episode = Episode()
+        episode.uuid = UUID().uuidString
+        episode.title = "Episode"
+        episode.publishedDate = Date()
+        return episode
+    }
+}

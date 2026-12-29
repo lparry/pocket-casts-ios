@@ -90,6 +90,35 @@ final class SkipRepeatsTests: XCTestCase {
         XCTAssertNil(RepeatEpisodePrompt.showNotes(fromShowInfo: nil))
     }
 
+    func testShowNotesOfOneEpisodeOfAPodcast() {
+        let data = Data(#"{"podcast": {"episodes": [{"uuid": "1", "show_notes": "One"}, {"uuid": "2", "show_notes": "<p>First published 14 July</p>"}]}}"#.utf8)
+
+        XCTAssertEqual(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: data, episodeUuid: "2"), "First published 14 July")
+        XCTAssertNil(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: data, episodeUuid: "3"))
+        XCTAssertNil(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: Data("Not found".utf8), episodeUuid: "1"))
+    }
+
+    // MARK: - Store
+
+    func testAnswersAreKeptUntilThePromptChanges() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/repeats.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+
+        let found = expectation(forNotification: RepeatEpisodeStore.repeatFound, object: "repeat")
+        let store = RepeatEpisodeStore(fileURL: file)
+        store.save(isRepeat: false, episodeUuid: "new")
+        store.save(isRepeat: true, episodeUuid: "repeat")
+        wait(for: [found], timeout: 5)
+
+        let reloaded = RepeatEpisodeStore(fileURL: file)
+        XCTAssertEqual(reloaded.isRepeat(episodeUuid: "repeat"), true)
+        XCTAssertEqual(reloaded.isRepeat(episodeUuid: "new"), false)
+        XCTAssertNil(reloaded.isRepeat(episodeUuid: "unchecked"))
+
+        try Data(#"{"promptVersion": 0, "episodes": {"repeat": true}}"#.utf8).write(to: file)
+        XCTAssertNil(RepeatEpisodeStore(fileURL: file).isRepeat(episodeUuid: "repeat"))
+    }
+
     func testLongShowNotesKeepTheirStartAndEnd() {
         let showNotes = "We're on a break. " + String(repeating: "x", count: 50000) + " Originally aired in 2016."
 
@@ -127,6 +156,7 @@ final class SkipRepeatsTests: XCTestCase {
             ("The Hunting Wives", "The series just returned for a second season, so in this encore episode, we're revisiting our conversation about it.", .isRepeat),
             ("It's A Wonderful Life", "It's the holiday season, so we thought it was a perfect time to revisit our discussion about the movie.", .isRepeat),
             ("Replay: How to sleep better", "A sleep scientist on what keeps us awake, and what to do about it.", .isRepeat),
+            ("2026 Picks: Are Chinese EVs a national security risk?", "A cyber security expert on what could be done to the cars. First published 14 July, 2026", .isRepeat),
             ("Think Fast", "This episode originally aired on December 25th, 2026. Two stories about quick thinking.", .isNew),
             ("The Coldest Case - Episode 1", "An investigative reporter revisits the murder of a college student, a long unsolved case from her hometown.", .isNew),
             ("Wisdom of the Ages", "In this hour, stories about growing up and revisiting aspects of childhood.", .isNew),

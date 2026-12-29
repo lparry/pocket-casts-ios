@@ -5,10 +5,10 @@ import PocketCastsUtils
 import FoundationModels
 #endif
 
-enum RepeatCheckResult {
+public enum RepeatCheckResult: Sendable {
     case isRepeat
     case isNew
-    /// The check can't be done now, but it can be on a later refresh
+    /// The check can't be done now, but it can be later
     case tryLater
 }
 
@@ -20,6 +20,8 @@ protocol RepeatEpisodeChecking: Sendable {
 public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
     private static let showInfoRetriever = ShowInfoDataRetriever()
 
+    public init() {}
+
     /// Whether this device has the on-device model, with Apple Intelligence turned on
     public static var isAvailable: Bool {
         #if os(iOS)
@@ -30,9 +32,14 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
         return false
     }
 
-    /// An episode that can't be judged counts as new, so that new episodes are never lost
-    func check(podcastUuid: String, episodeUuid: String, title: String?, released: Date?) async -> RepeatCheckResult {
+    /// An episode that can't be judged counts as new, so that new episodes are never lost. Only the model's own answers are
+    /// remembered in `RepeatEpisodeStore`.
+    public func check(podcastUuid: String, episodeUuid: String, title: String?, released: Date?) async -> RepeatCheckResult {
         #if os(iOS)
+        if let isRepeat = RepeatEpisodeStore.shared.isRepeat(episodeUuid: episodeUuid) {
+            return isRepeat ? .isRepeat : .isNew
+        }
+
         guard #available(iOS 26, *), Self.isAvailable else {
             FileLog.shared.addMessage("RepeatEpisodeChecker: the on-device model isn't available, treating \(episodeUuid) as new")
             return .isNew
@@ -40,10 +47,9 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
 
         let showNotes: String?
         do {
-            let showInfo = try await Self.showInfoRetriever.loadEpisodeDataFromCache(for: podcastUuid, episodeUuid: episodeUuid)
-            showNotes = RepeatEpisodePrompt.showNotes(fromShowInfo: showInfo)
+            showNotes = try await Self.loadShowNotes(podcastUuid: podcastUuid, episodeUuid: episodeUuid)
         } catch {
-            FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't load the show notes of \(episodeUuid), trying again on the next refresh: \(error)")
+            FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't load the show notes of \(episodeUuid), trying again later: \(error)")
             return .tryLater
         }
 
@@ -51,11 +57,15 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
             let answer = try await Self.modelAnswer(title: title, released: released, showNotes: showNotes)
             let result = RepeatEpisodePrompt.result(fromAnswer: answer)
             FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is \(result), the model answered \(answer.prefix(40))")
+            // Without show notes the answer is only a guess from the title, so it's made again once they're there
+            if showNotes != nil {
+                RepeatEpisodeStore.shared.save(isRepeat: result == .isRepeat, episodeUuid: episodeUuid)
+            }
             return result
         } catch {
             // Requests are limited while the app is in the background
             let isRateLimited = Self.isRateLimited(error)
-            FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't check \(episodeUuid), \(isRateLimited ? "trying again on the next refresh" : "treating it as new"): \(error)")
+            FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't check \(episodeUuid), \(isRateLimited ? "trying again later" : "treating it as new"): \(error)")
             return isRateLimited ? .tryLater : .isNew
         }
         #else
@@ -64,6 +74,16 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
     }
 
     #if os(iOS)
+    /// Uses the podcast's show notes from an earlier load if the episode is in them. nil if it has none, throws if they can't be loaded.
+    private static func loadShowNotes(podcastUuid: String, episodeUuid: String) async throws -> String? {
+        if let cached = try await showInfoRetriever.loadEpisodeDataFromCache(for: podcastUuid, episodeUuid: episodeUuid, useCacheOnly: true) {
+            return RepeatEpisodePrompt.showNotes(fromShowInfo: cached)
+        }
+
+        let podcastShowInfo = try await showInfoRetriever.loadShowInfoData(for: podcastUuid)
+        return RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: podcastShowInfo, episodeUuid: episodeUuid)
+    }
+
     /// The permissive guardrails keep episodes about crime or violent news from being refused. They only apply to plain text,
     /// so the answer is a word instead of a generated type.
     @available(iOS 26, *)
@@ -87,6 +107,9 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
 }
 
 enum RepeatEpisodePrompt {
+    /// Raise this when the prompt changes, so that episodes are checked again with the new one
+    static let version = 1
+
     /// Keeps the prompt within the on-device model's small context. Most show notes are much shorter.
     static let maxShowNotesLength = 5000
 
@@ -137,7 +160,19 @@ enum RepeatEpisodePrompt {
               let episode = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let html = episode["show_notes"] as? String else { return nil }
 
-        return html
+        return plainText(fromHtml: html)
+    }
+
+    /// The show notes of one episode as plain text, from the show notes endpoint's JSON for the whole podcast
+    static func showNotes(fromPodcastShowInfo data: Data, episodeUuid: String) -> String? {
+        let showInfo = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let episodes = (showInfo?["podcast"] as? [String: Any])?["episodes"] as? [[String: Any]]
+        let episode = episodes?.first { $0["uuid"] as? String == episodeUuid }
+        return (episode?["show_notes"] as? String).map(plainText)
+    }
+
+    private static func plainText(fromHtml html: String) -> String {
+        html
             .replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
             .replacingOccurrences(of: "&nbsp;", with: " ")
             .replacingOccurrences(of: "&#39;", with: "'")

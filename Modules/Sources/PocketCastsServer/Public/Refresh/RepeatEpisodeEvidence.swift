@@ -17,6 +17,11 @@ enum RepeatEpisodeEvidence {
     /// Only at the start of a sentence, where it's about the episode and not about something the episode mentions
     private static let firstReleased = #"^\W*((this|the|today['’]s) (\w+ )?(episode|show|interview|conversation|story|podcast) )?(was |has )?(first|originally|previously) (aired|published|released|broadcast|ran|recorded|posted)\b"#
 
+    /// Whether the title has a label like "(Encore)" or "[Classic]". Those need neither the show notes nor the model.
+    static func isLabelledAsRepeat(title: String?) -> Bool {
+        matches(#"[(\[]\s*(encore|classic|replay|repeat|re-?(run|broadcast|air|release|issue))( (episode|presentation))?\s*[)\]]"#, title ?? "")
+    }
+
     static func sentences(title: String?, showNotes: String?) -> [String] {
         ([title ?? ""] + split(showNotes ?? "")).filter { matches(#"\b(\#(wording))\b"#, $0) }
     }

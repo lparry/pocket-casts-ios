@@ -72,7 +72,37 @@ final class SkipRepeatsTests: XCTestCase {
         XCTAssertTrue(DataManager.shared.autoAddCandidates.candidates().isEmpty)
     }
 
+    func testACheckThatTakesTooLongDoesNotAddTheEpisode() {
+        addCandidate("slow")
+
+        RefreshOperation(result: RefreshResult(), completionHandler: nil, repeatChecker: SlowChecker(), repeatCheckTimeout: 0.1).processAutoAddUpNextCandidates()
+        XCTAssertEqual(queue.added, [])
+
+        process(["slow": .isRepeat])
+        XCTAssertEqual(queue.added, [])
+        XCTAssertTrue(DataManager.shared.autoAddCandidates.candidates().isEmpty)
+    }
+
+    func testAnEpisodeThatCantBeCheckedForADayIsAdded() {
+        addCandidate("old", addedDate: Date(timeIntervalSinceNow: -25 * 60 * 60))
+        addCandidate("recent", addedDate: Date(timeIntervalSinceNow: -23 * 60 * 60))
+
+        process(["old": .tryLater, "recent": .tryLater])
+
+        XCTAssertEqual(queue.added, ["old"])
+        XCTAssertEqual(DataManager.shared.autoAddCandidates.candidates().map(\.episodeUuid), ["recent"])
+    }
+
     // MARK: - Prompt
+
+    func testTitlesLabelledAsRepeats() {
+        for title in ["The Paper Doll Club (Encore)", "Bowie, Jazz and the Unplayable Piano (Classic)", "[Re-run] Lemmings", "Lemmings (encore presentation)"] {
+            XCTAssertTrue(RepeatEpisodeEvidence.isLabelledAsRepeat(title: title), title)
+        }
+        for title in ["The Encore", "A Classic (and Modern) Tale", "Why Classic Rock Won", "Lemmings (Classical)", nil] {
+            XCTAssertFalse(RepeatEpisodeEvidence.isLabelledAsRepeat(title: title), title ?? "")
+        }
+    }
 
     func testAnswers() {
         for answer in ["REPEAT", "Repeat.", " **REPEAT**\n"] {
@@ -118,7 +148,7 @@ final class SkipRepeatsTests: XCTestCase {
     func testShowNotesOfAPodcast() {
         let data = Data(#"{"podcast": {"episodes": [{"uuid": "1", "show_notes": "One"}, {"uuid": "2"}, {"uuid": "3", "show_notes": "Three"}]}}"#.utf8)
 
-        XCTAssertEqual(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: data), ["1": "One", "3": "Three"])
+        XCTAssertEqual(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: data), ["1": "One", "2": "", "3": "Three"])
         XCTAssertEqual(RepeatEpisodePrompt.showNotes(fromPodcastShowInfo: Data("Not found".utf8)), [:])
     }
 
@@ -186,12 +216,12 @@ final class SkipRepeatsTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func addCandidate(_ uuid: String, podcastUuid: String? = nil) {
+    private func addCandidate(_ uuid: String, podcastUuid: String? = nil, addedDate: Date = Date()) {
         let episode = Episode()
         episode.uuid = uuid
         episode.podcastUuid = podcastUuid ?? self.podcastUuid
         episode.playingStatus = PlayingStatus.notPlayed.rawValue
-        episode.addedDate = Date()
+        episode.addedDate = addedDate
         DataManager.shared.save(episode: episode)
         DataManager.shared.autoAddCandidates.add(podcastUUID: episode.podcastUuid, episodeUUID: uuid)
     }
@@ -215,6 +245,13 @@ private final class FakeChecker: RepeatEpisodeChecking, @unchecked Sendable {
     func check(podcastUuid: String, episodeUuid: String, title: String?, released: Date?) async -> RepeatCheckResult {
         checked.append(episodeUuid)
         return results[episodeUuid] ?? .isNew
+    }
+}
+
+private struct SlowChecker: RepeatEpisodeChecking {
+    func check(podcastUuid: String, episodeUuid: String, title: String?, released: Date?) async -> RepeatCheckResult {
+        try? await Task.sleep(for: .seconds(1))
+        return .isNew
     }
 }
 

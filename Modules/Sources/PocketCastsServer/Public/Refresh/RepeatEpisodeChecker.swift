@@ -33,40 +33,51 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
         return false
     }
 
-    /// An episode that can't be judged counts as new, so that new episodes are never lost. Only answers from the
-    /// show notes are remembered in `RepeatEpisodeStore`.
+    /// An episode that the model refuses to judge counts as new. The answers are remembered in `RepeatEpisodeStore`.
     public func check(podcastUuid: String, episodeUuid: String, title: String?, released: Date?) async -> RepeatCheckResult {
         #if os(iOS)
         if let isRepeat = RepeatEpisodeStore.shared.isRepeat(episodeUuid: episodeUuid) {
             return isRepeat ? .isRepeat : .isNew
         }
 
+        if RepeatEpisodeEvidence.isLabelledAsRepeat(title: title) {
+            FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is labelled as a repeat")
+            RepeatEpisodeStore.shared.save(isRepeat: true, episodeUuid: episodeUuid)
+            return .isRepeat
+        }
+
+        if #available(iOS 26, *), case .unavailable(.modelNotReady) = SystemLanguageModel.default.availability {
+            FileLog.shared.addMessage("RepeatEpisodeChecker: the on-device model isn't ready, trying \(episodeUuid) again later")
+            return .tryLater
+        }
         guard #available(iOS 26, *), Self.isAvailable else {
             FileLog.shared.addMessage("RepeatEpisodeChecker: the on-device model isn't available, treating \(episodeUuid) as new")
             return .isNew
         }
 
-        let showNotes: String?
+        let loadedShowNotes: String?
         do {
-            showNotes = try await Self.loadShowNotes(podcastUuid: podcastUuid, episodeUuid: episodeUuid)
+            loadedShowNotes = try await Self.loadShowNotes(podcastUuid: podcastUuid, episodeUuid: episodeUuid)
         } catch {
             FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't load the show notes of \(episodeUuid), trying again later: \(error)")
+            return .tryLater
+        }
+        guard let showNotes = loadedShowNotes else {
+            // They can come a while after the episode
+            FileLog.shared.addMessage("RepeatEpisodeChecker: there are no show notes for \(episodeUuid) yet, trying again later")
             return .tryLater
         }
 
         do {
             let (result, evidence) = try await RepeatEpisodePrompt.judge(title: title, released: released, showNotes: showNotes, ask: Self.askModel)
             FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is \(result), from: \(evidence.prefix(300))")
-            // Without show notes the answer is only a guess from the title, so it's made again once they're there
-            if showNotes != nil {
-                RepeatEpisodeStore.shared.save(isRepeat: result == .isRepeat, episodeUuid: episodeUuid)
-            }
+            RepeatEpisodeStore.shared.save(isRepeat: result == .isRepeat, episodeUuid: episodeUuid)
             return result
         } catch {
-            // Requests are limited while the app is in the background
-            let isRateLimited = Self.isRateLimited(error)
-            FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't check \(episodeUuid), \(isRateLimited ? "trying again later" : "treating it as new"): \(error)")
-            return isRateLimited ? .tryLater : .isNew
+            // Anything else can work the next time, like when requests are limited because the app is in the background
+            let isRefused = Self.isRefused(error)
+            FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't check \(episodeUuid), \(isRefused ? "treating it as new" : "trying again later"): \(error)")
+            return isRefused ? .isNew : .tryLater
         }
         #else
         return .isNew
@@ -78,7 +89,7 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
     /// downloading it again for each one.
     private static let latestShowNotes = OSAllocatedUnfairLock(initialState: (podcastUuid: "", episodes: [String: String]()))
 
-    /// nil if the episode has none, throws if they can't be loaded
+    /// nil if the episode isn't in them yet, throws if they can't be loaded
     private static func loadShowNotes(podcastUuid: String, episodeUuid: String) async throws -> String? {
         let latest = latestShowNotes.withLock { $0.podcastUuid == podcastUuid ? $0.episodes[episodeUuid] : nil }
         if let latest { return RepeatEpisodePrompt.plainText(fromHtml: latest) }
@@ -96,22 +107,26 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
         return try await session.respond(to: prompt, options: GenerationOptions(samplingMode: .greedy)).content
     }
 
+    /// Whether the model would give the same error for this episode every time
     @available(iOS 26, *)
-    private static func isRateLimited(_ error: Error) -> Bool {
-        if #available(iOS 27, *), case .rateLimited = error as? LanguageModelError {
-            return true
+    private static func isRefused(_ error: Error) -> Bool {
+        if #available(iOS 27, *), let error = error as? LanguageModelError {
+            switch error {
+            case .contextSizeExceeded, .guardrailViolation, .refusal, .unsupportedLanguageOrLocale: return true
+            default: return false
+            }
         }
-        if case .rateLimited = error as? LanguageModelSession.GenerationError {
-            return true
+        switch error as? LanguageModelSession.GenerationError {
+        case .exceededContextWindowSize, .guardrailViolation, .refusal, .unsupportedLanguageOrLocale: return true
+        default: return false
         }
-        return false
     }
     #endif
 }
 
 enum RepeatEpisodePrompt {
-    /// Raise this when the prompt changes, so that episodes are checked again with the new one
-    static let version = 3
+    /// Raise this when the prompt or the wording rules change, so that episodes are checked again with the new one
+    static let version = 4
 
     /// Keeps the prompt within the on-device model's small context
     static let maxSentencesLength = 5000
@@ -137,6 +152,8 @@ enum RepeatEpisodePrompt {
     """
 
     static func judge(title: String?, released: Date?, showNotes: String?, ask: (_ instructions: String, _ prompt: String) async throws -> String) async throws -> (result: RepeatCheckResult, evidence: String) {
+        if RepeatEpisodeEvidence.isLabelledAsRepeat(title: title) { return (.isRepeat, title ?? "") }
+
         let sentences = RepeatEpisodeEvidence.sentences(title: title, showNotes: showNotes)
         let evidence = sentences.joined(separator: "\n")
         guard !sentences.isEmpty else { return (.isNew, "no replay wording") }
@@ -165,13 +182,13 @@ enum RepeatEpisodePrompt {
         answer.trimmingCharacters(in: CharacterSet.letters.inverted).uppercased().hasPrefix("REPEAT") ? .isRepeat : .isNew
     }
 
-    /// Each episode's show notes by its uuid, from the show notes endpoint's JSON for the whole podcast
+    /// Each episode's show notes by its uuid, empty for an episode that has none, from the show notes endpoint's JSON for the whole podcast
     static func showNotes(fromPodcastShowInfo data: Data) -> [String: String] {
         let showInfo = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         let episodes = (showInfo?["podcast"] as? [String: Any])?["episodes"] as? [[String: Any]] ?? []
         return episodes.reduce(into: [:]) { result, episode in
             guard let uuid = episode["uuid"] as? String else { return }
-            result[uuid] = episode["show_notes"] as? String
+            result[uuid] = episode["show_notes"] as? String ?? ""
         }
     }
 

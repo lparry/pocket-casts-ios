@@ -12,7 +12,10 @@ class RefreshOperation: Operation, @unchecked Sendable {
 
     private let repeatChecker: RepeatEpisodeChecking
 
-    private static let repeatCheckTimeout: TimeInterval = 30
+    private let repeatCheckTimeout: TimeInterval
+
+    /// How long an episode waits for a check that can't be done. After that it counts as new, so that it isn't lost.
+    private static let maxWaitForRepeatCheck: TimeInterval = 24 * 60 * 60
 
     private lazy var apiQueue: OperationQueue = {
         let queue = OperationQueue()
@@ -21,8 +24,9 @@ class RefreshOperation: Operation, @unchecked Sendable {
         return queue
     }()
 
-    init(result: RefreshResult, completionHandler: ((RefreshFetchResult) -> Void)?, repeatChecker: RepeatEpisodeChecking = RepeatEpisodeChecker()) {
+    init(result: RefreshResult, completionHandler: ((RefreshFetchResult) -> Void)?, repeatChecker: RepeatEpisodeChecking = RepeatEpisodeChecker(), repeatCheckTimeout: TimeInterval = 30) {
         self.repeatChecker = repeatChecker
+        self.repeatCheckTimeout = repeatCheckTimeout
         refreshResult = result
         self.completionHandler = completionHandler
         super.init()
@@ -35,6 +39,9 @@ class RefreshOperation: Operation, @unchecked Sendable {
 
                 return
             }
+
+            let backgroundTime = RefreshBackgroundTime()
+            defer { backgroundTime.end() }
 
             FileLog.shared.addMessage("Refresh - Processing response after waiting \(createdDate.elapsedTimeDescription) in the queue")
 
@@ -238,8 +245,13 @@ class RefreshOperation: Operation, @unchecked Sendable {
                     FileLog.shared.addMessage("Not adding \(episode.displayableTitle()) to Up Next, it's a repeat")
                     continue
                 case .tryLater:
-                    postponedEpisodeUuids.insert(episodeUuid)
-                    continue
+                    let waitingSince = episode.addedDate ?? .distantPast
+                    if -waitingSince.timeIntervalSinceNow < Self.maxWaitForRepeatCheck {
+                        FileLog.shared.addMessage("Not adding \(episode.displayableTitle()) to Up Next yet, it couldn't be checked for being a repeat")
+                        postponedEpisodeUuids.insert(episodeUuid)
+                        continue
+                    }
+                    FileLog.shared.addMessage("\(episode.displayableTitle()) couldn't be checked for being a repeat for too long, treating it as new")
                 case .isNew:
                     break
                 }
@@ -276,21 +288,20 @@ class RefreshOperation: Operation, @unchecked Sendable {
         DataManager.shared.autoAddCandidates.clearAll()
     }
 
-    /// Blocks this operation's thread until the check is done. One that takes too long counts as new.
+    /// Blocks this operation's thread until the check is done. One that takes too long carries on, so its answer can be there for the next refresh.
     private func checkForRepeat(_ episode: Episode) -> RepeatCheckResult {
-        let result = OSAllocatedUnfairLock(initialState: RepeatCheckResult.isNew)
+        let result = OSAllocatedUnfairLock(initialState: RepeatCheckResult.tryLater)
         let semaphore = DispatchSemaphore(value: 0)
         let (podcastUuid, episodeUuid, title, released) = (episode.podcastUuid, episode.uuid, episode.title, episode.publishedDate)
-        let task = Task.detached(priority: .userInitiated) { [repeatChecker] in
+        Task.detached(priority: .userInitiated) { [repeatChecker] in
             let checked = await repeatChecker.check(podcastUuid: podcastUuid, episodeUuid: episodeUuid, title: title, released: released)
             result.withLock { $0 = checked }
             semaphore.signal()
         }
 
-        if semaphore.wait(timeout: .now() + Self.repeatCheckTimeout) == .timedOut {
-            FileLog.shared.addMessage("Checking whether \(episode.displayableTitle()) is a repeat took too long, treating it as new")
-            task.cancel()
-            return .isNew
+        if semaphore.wait(timeout: .now() + repeatCheckTimeout) == .timedOut {
+            FileLog.shared.addMessage("Checking whether \(episode.displayableTitle()) is a repeat took too long, trying again later")
+            return .tryLater
         }
         return result.withLock { $0 }
     }

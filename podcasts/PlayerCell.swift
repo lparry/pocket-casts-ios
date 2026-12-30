@@ -1,4 +1,5 @@
 import PocketCastsDataModel
+import PocketCastsServer
 import UIKit
 
 class PlayerCell: ThemeableListCell {
@@ -105,6 +106,7 @@ class PlayerCell: ThemeableListCell {
         }
 
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadProgressChange), name: Constants.Notifications.downloadProgress, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(replayFound(_:)), name: RepeatEpisodeStore.repeatFound, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloaded, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloadStatusChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForStarredChange(_:)), name: Constants.Notifications.episodeStarredChanged, object: nil)
@@ -151,7 +153,19 @@ class PlayerCell: ThemeableListCell {
         updateStarStatus()
 
         EpisodeDateHelper.setDate(episode: episode, on: dayName, tintColor: ThemeColor.primaryText01(for: themeOverride))
+        ReplayMark.add(to: dayName, episode: episode, tintColor: ThemeColor.primaryIcon01(for: themeOverride))
         accessibilityLabel = labelForAccessibility(episode: episode)
+    }
+
+    /// Finds out whether the episode is a replay, if that isn't known yet. The mark appears when it turns out to be one.
+    func checkForReplay() {
+        ReplayFinder.shared.check(episode, in: self) { $0.episode }
+    }
+
+    @objc private func replayFound(_ notification: Notification) {
+        guard let episode, episode.uuid == notification.object as? String else { return }
+
+        populateFrom(episode: episode)
     }
 
     private func updateStarStatus() {

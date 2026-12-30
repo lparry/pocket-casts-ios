@@ -24,6 +24,24 @@ final class ReplayMarkTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(cell.dayName.text).contains("REPLAY"))
     }
 
+    func testReplaysAreMarkedInUpNext() throws {
+        let episode = makeEpisode()
+        let row = PlayerCell(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
+        let nowPlaying = UpNextNowPlayingCell(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
+        row.populateFrom(episode: episode)
+        nowPlaying.populateFrom(episode: episode)
+        XCTAssertFalse(try XCTUnwrap(row.dayName.text).contains("REPLAY"))
+        XCTAssertFalse(try XCTUnwrap(nowPlaying.dateLabel.text).contains("REPLAY"))
+
+        RepeatEpisodeStore.shared.save(isRepeat: true, episodeUuid: episode.uuid)
+        row.populateFrom(episode: episode)
+        nowPlaying.populateFrom(episode: episode)
+
+        XCTAssertTrue(try XCTUnwrap(row.dayName.text).hasSuffix(" • REPLAY"))
+        XCTAssertTrue(try XCTUnwrap(row.accessibilityLabel).contains("REPLAY"))
+        XCTAssertTrue(try XCTUnwrap(nowPlaying.dateLabel.text).hasSuffix(" • REPLAY"))
+    }
+
     // MARK: - Finder
 
     func testEachEpisodeOnScreenIsCheckedOnce() async {

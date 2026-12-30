@@ -473,12 +473,7 @@ class EpisodeCell: ThemeableCell, MainEpisodeActionViewDelegate {
 
     /// Finds out whether the episode is a replay, if that isn't known yet. The mark appears when it turns out to be one.
     func checkForReplay() {
-        guard let episode = episode as? Episode else { return }
-
-        ReplayFinder.shared.check(episode) { [weak self] in
-            guard let self else { return false }
-            return self.window != nil && !self.isHidden && self.episode?.uuid == episode.uuid
-        }
+        ReplayFinder.shared.check(episode, in: self) { $0.episode }
     }
 
     @objc private func upNextEpisodeChanged(_ notification: Notification) {

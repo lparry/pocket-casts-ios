@@ -1,4 +1,5 @@
 import PocketCastsDataModel
+import PocketCastsServer
 import PocketCastsUtils
 import UIKit
 
@@ -92,6 +93,7 @@ class UpNextNowPlayingCell: ThemeableListCell {
         NotificationCenter.default.addObserver(self, selector: #selector(updatePlayingAnimation), name: Constants.Notifications.playbackPaused, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updatePlayingAnimation), name: Constants.Notifications.playbackStarted, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadProgressChange), name: Constants.Notifications.downloadProgress, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(replayFound(_:)), name: RepeatEpisodeStore.repeatFound, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloaded, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloadStatusChanged, object: nil)
 
@@ -114,12 +116,24 @@ class UpNextNowPlayingCell: ThemeableListCell {
         }
 
         EpisodeDateHelper.setDate(episode: episode, on: dateLabel, tintColor: ThemeColor.primaryText02(for: themeOverride))
+        ReplayMark.add(to: dateLabel, episode: episode, tintColor: ThemeColor.primaryIcon01(for: themeOverride))
 
         if let dateText = dateLabel.text {
             dateLabel.accessibilityLabel = L10n.queueNowPlayingAccessibility(dateText)
         }
         progressUpdated(animated: false)
         updateDownloadStatus()
+    }
+
+    /// Finds out whether the episode is a replay, if that isn't known yet. The mark appears when it turns out to be one.
+    func checkForReplay() {
+        ReplayFinder.shared.check(episode, in: self) { $0.episode }
+    }
+
+    @objc private func replayFound(_ notification: Notification) {
+        guard let episode, episode.uuid == notification.object as? String else { return }
+
+        populateFrom(episode: episode)
     }
 
     @objc func progressUpdated(animated: Bool = true) {

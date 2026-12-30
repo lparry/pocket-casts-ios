@@ -115,8 +115,10 @@ extension UpNextViewController: UICollectionViewDelegate, UICollectionViewDataSo
     }
 
     func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        (cell as? UpNextNowPlayingCell)?.checkForReplay()
         guard let playerCell = cell as? PlayerCell else { return }
 
+        playerCell.checkForReplay()
         updateSelectionState(of: playerCell, at: indexPath)
     }
 

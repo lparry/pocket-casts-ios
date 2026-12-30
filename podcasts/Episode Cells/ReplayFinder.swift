@@ -45,6 +45,16 @@ final class ReplayFinder {
         }
     }
 
+    /// Checks the episode that a cell shows, for as long as the cell is on screen and still shows it
+    func check<Cell: UIView>(_ episode: BaseEpisode?, in cell: Cell, currentEpisode: @escaping (Cell) -> BaseEpisode?) {
+        guard let episode = episode as? Episode else { return }
+
+        check(episode) { [weak cell] in
+            guard let cell else { return false }
+            return cell.window != nil && !cell.isHidden && currentEpisode(cell)?.uuid == episode.uuid
+        }
+    }
+
     private func needsCheck(_ episode: Episode) -> Bool {
         !checked.contains(episode.uuid) && RepeatEpisodeStore.shared.isRepeat(episodeUuid: episode.uuid) == nil
     }

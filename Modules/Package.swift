@@ -54,6 +54,8 @@ let package = Package(
             name: "PocketCastsUtils",
             path: "Sources/PocketCastsUtils",
             swiftSettings: [
+                // Keeps BuildEnvironment.current at .debug in the optimized build, and with it the features that are only on in debug builds
+                .define("DEBUG", .when(configuration: .release)),
                 .unsafeFlags(["-enable-testing"], .when(configuration: .debug))
             ]
         ),

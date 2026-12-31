@@ -26,12 +26,12 @@ enum RepeatEpisodeEvidence {
         ([title ?? ""] + split(showNotes ?? "")).filter { matches(#"\b(\#(wording))\b"#, $0) }
     }
 
-    /// Whether a sentence like "First published 14 July, 2026" gives a full date from well before the release. Those need no model.
+    /// The sentence, like "First published 14 July, 2026", that gives a full date from well before the release. Those need no model.
     /// Dates from the week before don't count, since some shows go out on the radio first.
-    static func saysItWasReleasedEarlier(_ sentences: [String], released: Date?) -> Bool {
-        guard let released, let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue) else { return false }
+    static func sentenceWithEarlierRelease(_ sentences: [String], released: Date?) -> String? {
+        guard let released, let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue) else { return nil }
 
-        return sentences.contains { sentence in
+        return sentences.first { sentence in
             guard matches(firstReleased, sentence),
                   let match = detector.firstMatch(in: sentence, range: NSRange(sentence.startIndex..., in: sentence)),
                   let date = match.date, let range = Range(match.range, in: sentence),

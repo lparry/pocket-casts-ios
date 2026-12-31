@@ -436,6 +436,7 @@ class EpisodeDetailViewController: FakeNavViewController, UIDocumentInteractionC
         if ReplayMark.isReplay(episode) {
             episodeInfo.text? += " · " + L10n.episodeIndicatorReplay
         }
+        ReplayReasonView.update(below: messageContainerView, episode: episode, themeOverride: themeOverride)
 
         updateStar()
 

@@ -42,6 +42,27 @@ final class ReplayMarkTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(nowPlaying.dateLabel.text).hasSuffix(" • REPLAY"))
     }
 
+    func testTheReasonIsShownBelowTheMessage() throws {
+        let episode = makeEpisode()
+        let message = UIView(), below = UIView()
+        let stackView = UIStackView(arrangedSubviews: [message, below])
+
+        ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
+        XCTAssertEqual(stackView.arrangedSubviews, [message, below])
+
+        RepeatEpisodeStore.shared.save(isRepeat: true, reason: RepeatReason(sentences: ["An encore.", "We're away."], isFromModel: true), episodeUuid: episode.uuid)
+        for _ in 1...2 {
+            ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
+        }
+        XCTAssertEqual(stackView.arrangedSubviews.count, 3)
+        let reasonView = try XCTUnwrap(stackView.arrangedSubviews[1] as? ReplayReasonView)
+        XCTAssertEqual(reasonView.details.text, L10n.episodeReplayReasonModel + "\n“An encore.”\n“We're away.”")
+
+        RepeatEpisodeStore.shared.save(isRepeat: false, episodeUuid: episode.uuid)
+        ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
+        XCTAssertEqual(stackView.arrangedSubviews, [message, below])
+    }
+
     // MARK: - Finder
 
     func testEachEpisodeOnScreenIsCheckedOnce() async {

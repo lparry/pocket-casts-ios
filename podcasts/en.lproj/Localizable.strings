@@ -898,6 +898,12 @@
 /* Episode indicator that the current episode was released before and is being released again, like a rerun. */
 "episode_indicator_replay" = "Replay";
 
+/* Title of a card in an episode's details that quotes the words that show the episode was released before. */
+"episode_replay_reason_title" = "Why This Is a Replay";
+
+/* Shown in an episode's details above quotes from its description, when Apple's on-device model decided from them that the episode was released before. 'Apple Intelligence' is an Apple product name. */
+"episode_replay_reason_model" = "Apple Intelligence decided this from:";
+
 /* Episode indicator that the current episode is a trailer for an upcoming season of the podcast. '%1$@' is a placeholder for the season number. */
 "episode_indicator_season_trailer" = "Season %1$@ Trailer";
 

@@ -127,16 +127,25 @@ final class SkipRepeatsTests: XCTestCase {
         ]
         for testCase in cases {
             var prompts: [String] = []
-            let (result, _) = try await RepeatEpisodePrompt.judge(title: testCase.title, released: released, showNotes: testCase.showNotes) { _, prompt in
+            let (result, reason) = try await RepeatEpisodePrompt.judge(title: testCase.title, released: released, showNotes: testCase.showNotes) { _, prompt in
                 prompts.append(prompt)
                 return "REPEAT"
             }
             XCTAssertEqual(result, testCase.expected, testCase.showNotes)
+            XCTAssertEqual(reason.isFromModel, testCase.asked != nil, testCase.showNotes)
             XCTAssertEqual(prompts.count, testCase.asked == nil ? 0 : 1, testCase.showNotes)
             if let asked = testCase.asked {
                 XCTAssertTrue(try XCTUnwrap(prompts.first).hasSuffix("SENTENCES:\n" + asked), prompts.first ?? "")
             }
         }
+    }
+
+    func testTheReasonIsOnlyTheSentenceWithTheDate() async throws {
+        let released = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 30)))
+
+        let (_, reason) = try await RepeatEpisodePrompt.judge(title: "2026 Picks: Cars", released: released, showNotes: "On the cars.\nFirst published 14 July, 2026") { _, _ in "NEW" }
+
+        XCTAssertEqual(reason, RepeatReason(sentences: ["First published 14 July, 2026"], isFromModel: false))
     }
 
     func testShowNotesBecomePlainText() {
@@ -160,14 +169,17 @@ final class SkipRepeatsTests: XCTestCase {
 
         let found = expectation(forNotification: RepeatEpisodeStore.repeatFound, object: "repeat")
         let store = RepeatEpisodeStore(fileURL: file)
-        store.save(isRepeat: false, episodeUuid: "new")
-        store.save(isRepeat: true, episodeUuid: "repeat")
+        let reason = RepeatReason(sentences: ["First published in 2018"], isFromModel: true)
+        store.save(isRepeat: false, reason: reason, episodeUuid: "new")
+        store.save(isRepeat: true, reason: reason, episodeUuid: "repeat")
         wait(for: [found], timeout: 5)
 
         let reloaded = RepeatEpisodeStore(fileURL: file)
         XCTAssertEqual(reloaded.isRepeat(episodeUuid: "repeat"), true)
         XCTAssertEqual(reloaded.isRepeat(episodeUuid: "new"), false)
         XCTAssertNil(reloaded.isRepeat(episodeUuid: "unchecked"))
+        XCTAssertEqual(reloaded.repeatReason(episodeUuid: "repeat"), reason)
+        XCTAssertNil(reloaded.repeatReason(episodeUuid: "new"))
 
         try Data(#"{"promptVersion": 0, "episodes": {"repeat": true}}"#.utf8).write(to: file)
         XCTAssertNil(RepeatEpisodeStore(fileURL: file).isRepeat(episodeUuid: "repeat"))
@@ -209,8 +221,8 @@ final class SkipRepeatsTests: XCTestCase {
             ("One year later", "The mayor took office a year ago. What has changed since? Produced by our metro team.", .isNew)
         ]
         for episode in episodes {
-            let (result, evidence) = try await RepeatEpisodePrompt.judge(title: episode.title, released: released, showNotes: episode.showNotes, ask: RepeatEpisodeChecker.askModel)
-            XCTAssertEqual(result, episode.expected, "\(episode.title): \(evidence)")
+            let (result, reason) = try await RepeatEpisodePrompt.judge(title: episode.title, released: released, showNotes: episode.showNotes, ask: RepeatEpisodeChecker.askModel)
+            XCTAssertEqual(result, episode.expected, "\(episode.title): \(reason)")
         }
     }
 

@@ -42,7 +42,7 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
 
         if RepeatEpisodeEvidence.isLabelledAsRepeat(title: title) {
             FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is labelled as a repeat")
-            RepeatEpisodeStore.shared.save(isRepeat: true, episodeUuid: episodeUuid)
+            RepeatEpisodeStore.shared.save(isRepeat: true, reason: RepeatReason(sentences: [title ?? ""], isFromModel: false), episodeUuid: episodeUuid)
             return .isRepeat
         }
 
@@ -69,9 +69,9 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
         }
 
         do {
-            let (result, evidence) = try await RepeatEpisodePrompt.judge(title: title, released: released, showNotes: showNotes, ask: Self.askModel)
-            FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is \(result), from: \(evidence.prefix(300))")
-            RepeatEpisodeStore.shared.save(isRepeat: result == .isRepeat, episodeUuid: episodeUuid)
+            let (result, reason) = try await RepeatEpisodePrompt.judge(title: title, released: released, showNotes: showNotes, ask: Self.askModel)
+            FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(title ?? "") is \(result), \(reason.isFromModel ? "by the model, " : "")from: \(reason.sentences.joined(separator: "\n").prefix(300))")
+            RepeatEpisodeStore.shared.save(isRepeat: result == .isRepeat, reason: reason, episodeUuid: episodeUuid)
             return result
         } catch {
             // Anything else can work the next time, like when requests are limited because the app is in the background
@@ -125,8 +125,8 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
 }
 
 enum RepeatEpisodePrompt {
-    /// Raise this when the prompt or the wording rules change, so that episodes are checked again with the new one
-    static let version = 4
+    /// Raise this when the prompt, the wording rules or the saved reasons change, so that episodes are checked again with the new one
+    static let version = 5
 
     /// Keeps the prompt within the on-device model's small context
     static let maxSentencesLength = 5000
@@ -151,16 +151,17 @@ enum RepeatEpisodePrompt {
     Answer with only one word: REPEAT or NEW.
     """
 
-    static func judge(title: String?, released: Date?, showNotes: String?, ask: (_ instructions: String, _ prompt: String) async throws -> String) async throws -> (result: RepeatCheckResult, evidence: String) {
-        if RepeatEpisodeEvidence.isLabelledAsRepeat(title: title) { return (.isRepeat, title ?? "") }
+    static func judge(title: String?, released: Date?, showNotes: String?, ask: (_ instructions: String, _ prompt: String) async throws -> String) async throws -> (result: RepeatCheckResult, reason: RepeatReason) {
+        if RepeatEpisodeEvidence.isLabelledAsRepeat(title: title) { return (.isRepeat, RepeatReason(sentences: [title ?? ""], isFromModel: false)) }
 
         let sentences = RepeatEpisodeEvidence.sentences(title: title, showNotes: showNotes)
-        let evidence = sentences.joined(separator: "\n")
-        guard !sentences.isEmpty else { return (.isNew, "no replay wording") }
-        if RepeatEpisodeEvidence.saysItWasReleasedEarlier(sentences, released: released) { return (.isRepeat, evidence) }
+        guard !sentences.isEmpty else { return (.isNew, RepeatReason(sentences: [], isFromModel: false)) }
+        if let sentence = RepeatEpisodeEvidence.sentenceWithEarlierRelease(sentences, released: released) {
+            return (.isRepeat, RepeatReason(sentences: [sentence], isFromModel: false))
+        }
 
         let answer = try await ask(instructions, prompt(title: title, released: released, sentences: sentences))
-        return (result(fromAnswer: answer), evidence)
+        return (result(fromAnswer: answer), RepeatReason(sentences: sentences, isFromModel: true))
     }
 
     static func prompt(title: String?, released: Date?, sentences: [String]) -> String {

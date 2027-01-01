@@ -1,4 +1,5 @@
 import GRDB
+import os
 @testable import PocketCastsDataModel
 @testable import PocketCastsServer
 import PocketCastsUtils
@@ -166,6 +167,73 @@ final class SkipRepeatsTests: XCTestCase {
         XCTAssertEqual(episodes["1"]?.text, "One")
         XCTAssertEqual(episodes["2"]?.text, "")
         XCTAssertTrue(RepeatEpisodeChecker.showNotes(fromPodcastShowInfo: Data("Not found".utf8)).isEmpty)
+    }
+
+    // MARK: - Models
+
+    func testOnlyWhatTheOnDeviceModelSuspectsGoesToOpenRouter() async throws {
+        let episode = EpisodeShowNotes(title: "Lemmings", released: try date(2026, 12, 30), text: "One from a while ago.")
+        let isRepeat = RepeatEpisodeModels.Answer(isRepeat: true, quote: "One from a while ago.")
+        let isNew = RepeatEpisodeModels.Answer(isRepeat: false, quote: "")
+
+        for (suspected, answer, expected) in [
+            (true, isRepeat, RepeatReason(sentences: ["One from a while ago."], model: "a/model")),
+            (true, isNew, nil),
+            (false, isRepeat, nil)
+        ] {
+            let asked = OSAllocatedUnfairLock(initialState: [String]())
+            let models = RepeatEpisodeModels(model: "a/model", suspects: { _ in suspected }, confirm: { prompt in
+                asked.withLock { $0.append(prompt) }
+                return answer
+            })
+
+            let reason = try await models.reason(episode: episode)
+            XCTAssertEqual(reason, expected)
+            XCTAssertEqual(asked.withLock { $0 }, suspected ? ["TITLE: Lemmings\nRELEASED: December 30, 2026\n\nSHOW NOTES:\nOne from a while ago."] : [])
+        }
+    }
+
+    func testNothingIsAskedWithoutAnOpenRouterKey() async {
+        let models = RepeatEpisodeModels(model: nil, suspects: { _ in
+            XCTFail("The on-device model was asked")
+            return true
+        }, confirm: { _ in RepeatEpisodeModels.Answer(isRepeat: true, quote: "") })
+
+        do {
+            _ = try await models.reason(episode: EpisodeShowNotes(title: "Lemmings", released: nil, text: ""))
+            XCTFail("It was judged")
+        } catch {
+            XCTAssertEqual((error as? RepeatEpisodeModels.Failure)?.canTryLater, false)
+        }
+    }
+
+    func testOnDeviceAnswers() {
+        for answer in ["MAYBE", " maybe.", "**MAYBE**"] {
+            XCTAssertTrue(RepeatEpisodeModels.isSuspected(answer: answer), answer)
+        }
+        for answer in ["NEW", "", "It may be"] {
+            XCTAssertFalse(RepeatEpisodeModels.isSuspected(answer: answer), answer)
+        }
+    }
+
+    func testOpenRouterAnswers() throws {
+        let data = Data(#"{"choices": [{"message": {"content": "{\"is_repeat\": true, \"quote\": \"An oldie.\"}"}}]}"#.utf8)
+
+        XCTAssertEqual(try RepeatEpisodeOpenRouter.answer(from: data, statusCode: 200), RepeatEpisodeModels.Answer(isRepeat: true, quote: "An oldie."))
+    }
+
+    func testOpenRouterFailuresThatCanClearUpAreTriedAgain() {
+        for (json, statusCode, canTryLater) in [
+            (#"{"error": {"message": "No credits", "code": 402}}"#, 402, true),
+            ("Bad gateway", 502, true),
+            (#"{"error": {"message": "Provider failed"}}"#, 200, true),
+            (#"{"error": {"message": "No such model", "code": 404}}"#, 404, false),
+            (#"{"choices": [{"message": {"content": "{\"is_rep"}}]}"#, 200, false)
+        ] {
+            XCTAssertThrowsError(try RepeatEpisodeOpenRouter.answer(from: Data(json.utf8), statusCode: statusCode), json) { error in
+                XCTAssertEqual((error as? RepeatEpisodeModels.Failure)?.canTryLater, canTryLater, json)
+            }
+        }
     }
 
     // MARK: - Store

@@ -8,8 +8,7 @@ struct EpisodeShowNotes {
 }
 
 /// Tells from fixed rules whether an episode is a repeat of an earlier one: its title or show notes say so, or the podcast has
-/// an earlier episode with the same title and much the same show notes. Apple's on-device model was worse at this, it took any
-/// mention of an encore or an earlier release for a repeat.
+/// an earlier episode with the same title and much the same show notes.
 enum RepeatEpisodeEvidence {
     private static let label = #"(encore|classic|replay|repeat|throwback|re-?(run|broadcast|air|release|issue))( (episode|presentation))?"#
     private static let released = #"(aired|published|released|broadcast(ed)?|ran|recorded|posted|dropped)"#

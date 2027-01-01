@@ -14,7 +14,8 @@ protocol RepeatEpisodeChecking: Sendable {
     func check(podcastUuid: String, episodeUuid: String, title: String?, released: Date?) async -> RepeatCheckResult
 }
 
-/// Tells from the show notes of an episode and of the podcast's other episodes whether it's a repeat of an earlier episode
+/// Tells from the show notes of an episode and of the podcast's other episodes whether it's a repeat of an earlier episode. Fixed
+/// rules find the clear ones, and `RepeatEpisodeModels` judges the rest.
 public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
     private static let showInfoRetriever = ShowInfoDataRetriever()
 
@@ -24,7 +25,7 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
 
     public init() {}
 
-    /// The answers are remembered in `RepeatEpisodeStore`
+    /// The answers are remembered in `RepeatEpisodeStore`, but not for an episode that only counts as new because the models can't judge it
     public func check(podcastUuid: String, episodeUuid: String, title: String?, released: Date?) async -> RepeatCheckResult {
         if let isRepeat = RepeatEpisodeStore.shared.isRepeat(episodeUuid: episodeUuid) {
             return isRepeat ? .isRepeat : .isNew
@@ -39,12 +40,19 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
             }
 
             let episode = EpisodeShowNotes(title: title ?? showNotes.title, released: released ?? showNotes.released, text: showNotes.text)
-            let reason = RepeatEpisodeEvidence.reason(episode: episode, others: episodes.values)
+            let reason = if let clearReason = RepeatEpisodeEvidence.reason(episode: episode, others: episodes.values) {
+                clearReason
+            } else {
+                try await RepeatEpisodeModels.current.reason(episode: episode)
+            }
             FileLog.shared.addMessage("RepeatEpisodeChecker: \(episodeUuid) \(episode.title) is \(reason.map { "a repeat: \($0)" } ?? "new")")
             RepeatEpisodeStore.shared.save(isRepeat: reason != nil, reason: reason, episodeUuid: episodeUuid)
             return reason == nil ? .isNew : .isRepeat
+        } catch let failure as RepeatEpisodeModels.Failure where !failure.canTryLater {
+            FileLog.shared.addMessage("RepeatEpisodeChecker: treating \(episodeUuid) as new, \(failure.message)")
+            return .isNew
         } catch {
-            FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't load the show notes of \(episodeUuid), trying again later: \(error)")
+            FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't check \(episodeUuid), trying again later: \(error)")
             return .tryLater
         }
     }

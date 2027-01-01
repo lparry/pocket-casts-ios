@@ -65,7 +65,7 @@ final class ReplayReasonView: UIView {
         details.text = if let earlierRelease = reason.earlierRelease {
             L10n.episodeReplayReasonSameTitle(DateFormatHelper.shared.longLocalizedFormat(earlierRelease))
         } else {
-            reason.sentences.map { "“\($0)”" }.joined(separator: "\n")
+            ([reason.model.map(L10n.episodeReplayReasonModel)].compactMap { $0 } + reason.sentences.map { "“\($0)”" }).joined(separator: "\n")
         }
     }
 }

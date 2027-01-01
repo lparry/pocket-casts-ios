@@ -64,6 +64,10 @@ final class ReplayMarkTests: XCTestCase {
         ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
         XCTAssertEqual(reasonView.details.text, L10n.episodeReplayReasonSameTitle(DateFormatHelper.shared.longLocalizedFormat(earlier)))
 
+        RepeatEpisodeStore.shared.save(isRepeat: true, reason: RepeatReason(sentences: ["An oldie."], model: "a/model"), episodeUuid: episode.uuid)
+        ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
+        XCTAssertEqual(reasonView.details.text, L10n.episodeReplayReasonModel("a/model") + "\n“An oldie.”")
+
         RepeatEpisodeStore.shared.save(isRepeat: false, episodeUuid: episode.uuid)
         ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
         XCTAssertEqual(stackView.arrangedSubviews, [message, below])

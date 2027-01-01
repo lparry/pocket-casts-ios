@@ -904,6 +904,9 @@
 /* Shown in an episode's details as the reason that it's a replay. %1$@ is the date that the earlier episode was released, like 27 August 2018. */
 "episode_replay_reason_same_title" = "It has the same title and similar show notes as the episode from %1$@.";
 
+/* Shown in an episode's details above a quote from its show notes, when an AI model decided from it that the episode is a replay. %1$@ is the name of the model, like anthropic/claude-sonnet-5.5. */
+"episode_replay_reason_model" = "%1$@ decided this from:";
+
 /* Episode indicator that the current episode is a trailer for an upcoming season of the podcast. '%1$@' is a placeholder for the season number. */
 "episode_indicator_season_trailer" = "Season %1$@ Trailer";
 

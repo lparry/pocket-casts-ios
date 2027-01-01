@@ -8,10 +8,13 @@ public struct RepeatReason: Codable, Equatable, Sendable {
     public let sentences: [String]
     /// When an earlier episode with the same title and similar show notes was released, if that's what made this one a repeat
     public let earlierRelease: Date?
+    /// The model on OpenRouter that decided it from the sentences, nil when they were clear without one
+    public let model: String?
 
-    public init(sentences: [String], earlierRelease: Date? = nil) {
+    public init(sentences: [String], earlierRelease: Date? = nil, model: String? = nil) {
         self.sentences = sentences
         self.earlierRelease = earlierRelease
+        self.model = model
     }
 }
 
@@ -22,8 +25,8 @@ public final class RepeatEpisodeStore: Sendable {
 
     public static let shared = RepeatEpisodeStore(fileURL: URL.applicationSupportDirectory.appending(path: "repeat-episodes.json"))
 
-    /// Raise this when the rules in `RepeatEpisodeEvidence` or the saved reasons change, so that episodes are checked again
-    private static let rulesVersion = 6
+    /// Raise this when the rules in `RepeatEpisodeEvidence`, the prompts in `RepeatEpisodeModels` or the saved reasons change, so that episodes are checked again
+    private static let rulesVersion = 7
 
     private struct Contents: Codable {
         var rulesVersion = RepeatEpisodeStore.rulesVersion

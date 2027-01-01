@@ -898,11 +898,11 @@
 /* Episode indicator that the current episode was released before and is being released again, like a rerun. */
 "episode_indicator_replay" = "Replay";
 
-/* Title of a card in an episode's details that quotes the words that show the episode was released before. */
+/* Title of a card in an episode's details that says how the app knows the episode was released before. */
 "episode_replay_reason_title" = "Why This Is a Replay";
 
-/* Shown in an episode's details above quotes from its description, when Apple's on-device model decided from them that the episode was released before. 'Apple Intelligence' is an Apple product name. */
-"episode_replay_reason_model" = "Apple Intelligence decided this from:";
+/* Shown in an episode's details as the reason that it's a replay. %1$@ is the date that the earlier episode was released, like 27 August 2018. */
+"episode_replay_reason_same_title" = "It has the same title and similar show notes as the episode from %1$@.";
 
 /* Episode indicator that the current episode is a trailer for an upcoming season of the podcast. '%1$@' is a placeholder for the season number. */
 "episode_indicator_season_trailer" = "Season %1$@ Trailer";
@@ -2493,9 +2493,6 @@
 
 /* Podcast setting that keeps repeats of earlier episodes from being added to Up Next automatically with the podcast's new episodes. */
 "settings_auto_add_skip_repeats" = "Skip Repeats";
-
-/* Message shown when trying to turn on skipping repeats on a device where Apple Intelligence can't be used. 'Apple Intelligence' is an Apple product name. */
-"settings_auto_add_skip_repeats_unavailable" = "Finding repeats needs Apple Intelligence, which isn’t available or isn’t turned on.";
 
 /* A common string used throughout the app. Refers to the Auto Archive settings menu */
 "settings_auto_archive" = "Auto Archive";

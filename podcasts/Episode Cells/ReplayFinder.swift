@@ -6,27 +6,25 @@ import UIKit
 /// when it has found a replay.
 @MainActor
 final class ReplayFinder {
-    static let shared = ReplayFinder(isAvailable: { RepeatEpisodeChecker.isAvailable }, checker: { episode in
+    static let shared = ReplayFinder(checker: { episode in
         await RepeatEpisodeChecker().check(podcastUuid: episode.podcastUuid, episodeUuid: episode.uuid, title: episode.title, released: episode.publishedDate)
     })
 
-    private let isAvailable: () -> Bool
     private let checker: (Episode) async -> RepeatCheckResult
 
     private var waiting: [(episode: Episode, isOnScreen: () -> Bool)] = []
     private var isChecking = false
 
-    /// Includes episodes the model couldn't judge, which aren't asked about again until the next launch
+    /// Episodes that have been checked since the app was launched
     private var checked = Set<String>()
 
-    init(isAvailable: @escaping () -> Bool, checker: @escaping (Episode) async -> RepeatCheckResult) {
-        self.isAvailable = isAvailable
+    init(checker: @escaping (Episode) async -> RepeatCheckResult) {
         self.checker = checker
     }
 
     /// Episodes that are no longer on screen when it's their turn are left for the next time they are
     func check(_ episode: Episode, isOnScreen: @escaping () -> Bool) {
-        guard needsCheck(episode), isAvailable() else { return }
+        guard needsCheck(episode) else { return }
 
         waiting.append((episode, isOnScreen))
         guard !isChecking else { return }

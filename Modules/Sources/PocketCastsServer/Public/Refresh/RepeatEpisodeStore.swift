@@ -4,14 +4,14 @@ import PocketCastsUtils
 
 /// What made an episode a repeat, to show to the listener
 public struct RepeatReason: Codable, Equatable, Sendable {
-    /// From the episode's title and show notes
+    /// From the episode's title or show notes
     public let sentences: [String]
-    /// Whether the on-device model decided what the sentences mean, or they were clear enough without it
-    public let isFromModel: Bool
+    /// When an earlier episode with the same title and similar show notes was released, if that's what made this one a repeat
+    public let earlierRelease: Date?
 
-    public init(sentences: [String], isFromModel: Bool) {
+    public init(sentences: [String], earlierRelease: Date? = nil) {
         self.sentences = sentences
-        self.isFromModel = isFromModel
+        self.earlierRelease = earlierRelease
     }
 }
 
@@ -22,8 +22,11 @@ public final class RepeatEpisodeStore: Sendable {
 
     public static let shared = RepeatEpisodeStore(fileURL: URL.applicationSupportDirectory.appending(path: "repeat-episodes.json"))
 
+    /// Raise this when the rules in `RepeatEpisodeEvidence` or the saved reasons change, so that episodes are checked again
+    private static let rulesVersion = 6
+
     private struct Contents: Codable {
-        var promptVersion = RepeatEpisodePrompt.version
+        var rulesVersion = RepeatEpisodeStore.rulesVersion
         var episodes: [String: Bool] = [:]
         var reasons: [String: RepeatReason] = [:]
     }
@@ -34,8 +37,8 @@ public final class RepeatEpisodeStore: Sendable {
     init(fileURL: URL) {
         self.fileURL = fileURL
         let saved = (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode(Contents.self, from: $0) }
-        // Answers to an older prompt are checked again
-        let current = saved.flatMap { $0.promptVersion == RepeatEpisodePrompt.version ? $0 : nil }
+        // Answers from older rules are checked again
+        let current = saved.flatMap { $0.rulesVersion == Self.rulesVersion ? $0 : nil }
         contents = OSAllocatedUnfairLock(initialState: current ?? Contents())
     }
 

@@ -1,6 +1,7 @@
 @testable import podcasts
 @testable import PocketCastsServer
 import PocketCastsDataModel
+import PocketCastsUtils
 import XCTest
 
 @MainActor
@@ -50,13 +51,18 @@ final class ReplayMarkTests: XCTestCase {
         ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
         XCTAssertEqual(stackView.arrangedSubviews, [message, below])
 
-        RepeatEpisodeStore.shared.save(isRepeat: true, reason: RepeatReason(sentences: ["An encore.", "We're away."], isFromModel: true), episodeUuid: episode.uuid)
+        RepeatEpisodeStore.shared.save(isRepeat: true, reason: RepeatReason(sentences: ["An encore."]), episodeUuid: episode.uuid)
         for _ in 1...2 {
             ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
         }
         XCTAssertEqual(stackView.arrangedSubviews.count, 3)
         let reasonView = try XCTUnwrap(stackView.arrangedSubviews[1] as? ReplayReasonView)
-        XCTAssertEqual(reasonView.details.text, L10n.episodeReplayReasonModel + "\n“An encore.”\n“We're away.”")
+        XCTAssertEqual(reasonView.details.text, "“An encore.”")
+
+        let earlier = Date(timeIntervalSince1970: 1_535_328_000)
+        RepeatEpisodeStore.shared.save(isRepeat: true, reason: RepeatReason(sentences: [], earlierRelease: earlier), episodeUuid: episode.uuid)
+        ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
+        XCTAssertEqual(reasonView.details.text, L10n.episodeReplayReasonSameTitle(DateFormatHelper.shared.longLocalizedFormat(earlier)))
 
         RepeatEpisodeStore.shared.save(isRepeat: false, episodeUuid: episode.uuid)
         ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
@@ -69,7 +75,7 @@ final class ReplayMarkTests: XCTestCase {
         let onScreen = makeEpisode(), scrolledAway = makeEpisode()
         let done = expectation(description: "checked")
         var checked: [String] = []
-        let finder = ReplayFinder(isAvailable: { true }, checker: { episode in
+        let finder = ReplayFinder(checker: { episode in
             checked.append(episode.uuid)
             if checked.count == 2 { done.fulfill() }
             return .isNew
@@ -88,23 +94,13 @@ final class ReplayMarkTests: XCTestCase {
     func testAnEpisodeThatCantBeCheckedYetIsCheckedAgain() async {
         let episode = makeEpisode()
         var results: [RepeatCheckResult] = [.tryLater, .isNew]
-        let finder = ReplayFinder(isAvailable: { true }, checker: { _ in results.removeFirst() })
+        let finder = ReplayFinder(checker: { _ in results.removeFirst() })
 
         for remaining in [1, 0, 0] {
             finder.check(episode) { true }
             try? await Task.sleep(for: .milliseconds(100))
             XCTAssertEqual(results.count, remaining)
         }
-    }
-
-    func testNothingIsCheckedWithoutTheModel() async {
-        let finder = ReplayFinder(isAvailable: { false }, checker: { _ in
-            XCTFail("Checked without the model")
-            return .isNew
-        })
-
-        finder.check(makeEpisode()) { true }
-        try? await Task.sleep(for: .milliseconds(100))
     }
 
     private func makeEpisode() -> Episode {

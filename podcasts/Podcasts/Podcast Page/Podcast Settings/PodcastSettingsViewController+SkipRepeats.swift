@@ -20,10 +20,6 @@ extension PodcastSettingsViewController {
     }
 
     @objc private func skipRepeatsChanged(_ sender: UISwitch) {
-        if sender.isOn, !RepeatEpisodeChecker.isAvailable {
-            sender.setOn(false, animated: true)
-            SJUIUtils.showAlert(title: L10n.settingsAutoAddSkipRepeats, message: L10n.settingsAutoAddSkipRepeatsUnavailable, from: self)
-        }
         ServerSettings.setAutoAddSkipsRepeats(sender.isOn, podcastUuid: podcast.uuid)
     }
 }

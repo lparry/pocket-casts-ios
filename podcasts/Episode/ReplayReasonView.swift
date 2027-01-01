@@ -3,7 +3,7 @@ import PocketCastsServer
 import PocketCastsUtils
 import UIKit
 
-/// The card in an episode's details that shows which words made it a replay
+/// The card in an episode's details that shows what made it a replay
 final class ReplayReasonView: UIView {
     let details = ThemeableLabel()
 
@@ -62,7 +62,10 @@ final class ReplayReasonView: UIView {
         title.themeOverride = themeOverride
         details.themeOverride = themeOverride
 
-        let quotes = reason.sentences.map { "“\($0)”" }
-        details.text = ((reason.isFromModel ? [L10n.episodeReplayReasonModel] : []) + quotes).joined(separator: "\n")
+        details.text = if let earlierRelease = reason.earlierRelease {
+            L10n.episodeReplayReasonSameTitle(DateFormatHelper.shared.longLocalizedFormat(earlierRelease))
+        } else {
+            reason.sentences.map { "“\($0)”" }.joined(separator: "\n")
+        }
     }
 }

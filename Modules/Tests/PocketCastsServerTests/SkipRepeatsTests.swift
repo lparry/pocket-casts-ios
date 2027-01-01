@@ -330,6 +330,15 @@ final class SkipRepeatsTests: XCTestCase {
         }
     }
 
+    func testOpenRouterRequestsSayThatTheyAreReplayChecks() throws {
+        let request = try RepeatEpisodeOpenRouter(apiKey: "key", model: "a/model").request(instructions: "", prompt: "")
+
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer key")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "HTTP-Referer"), "https://pocket-casts-replay-check.example.com")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-OpenRouter-Title"), "Pocket Casts Replay Check")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-OpenRouter-App-Visibility"), "hidden")
+    }
+
     func testOpenRouterAnswers() throws {
         let data = Data(#"{"choices": [{"message": {"content": "{\"is_repeat\": true, \"quote\": \"An oldie.\"}"}}]}"#.utf8)
 

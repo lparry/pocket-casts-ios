@@ -23,15 +23,22 @@ struct RepeatEpisodeOpenRouter: Sendable {
     }
 
     func answer(instructions: String, prompt: String) async throws -> RepeatEpisodeModels.Answer {
+        let (data, response) = try await session.data(for: request(instructions: instructions, prompt: prompt))
+        return try Self.answer(from: data, statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    func request(instructions: String, prompt: String) throws -> URLRequest {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
         request.timeoutInterval = 120
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        // OpenRouter shows the title in its activity list, but it tells apps apart by the address, which doesn't have to exist
+        request.setValue("https://pocket-casts-replay-check.example.com", forHTTPHeaderField: "HTTP-Referer")
+        request.setValue("Pocket Casts Replay Check", forHTTPHeaderField: "X-OpenRouter-Title")
+        request.setValue("hidden", forHTTPHeaderField: "X-OpenRouter-App-Visibility")
         request.httpBody = try JSONSerialization.data(withJSONObject: Self.body(model: model, instructions: instructions, prompt: prompt))
-
-        let (data, response) = try await session.data(for: request)
-        return try Self.answer(from: data, statusCode: (response as? HTTPURLResponse)?.statusCode ?? 0)
+        return request
     }
 
     static func body(model: String, instructions: String, prompt: String) -> [String: Any] {

@@ -53,7 +53,10 @@ struct OpenRouterAdClassifier: AdClassifier {
         request.timeoutInterval = 600
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.setValue("Pocket Casts Ad Skipping", forHTTPHeaderField: "X-Title")
+        // OpenRouter shows the title in its activity list, but it tells apps apart by the address, which doesn't have to exist
+        request.setValue("https://pocket-casts-ad-zapping.example.com", forHTTPHeaderField: "HTTP-Referer")
+        request.setValue("Pocket Casts Ad Zapping", forHTTPHeaderField: "X-OpenRouter-Title")
+        request.setValue("hidden", forHTTPHeaderField: "X-OpenRouter-App-Visibility")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, urlResponse) = try await session.data(for: request)

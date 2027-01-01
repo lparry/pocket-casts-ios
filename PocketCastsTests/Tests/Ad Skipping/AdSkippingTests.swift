@@ -35,6 +35,9 @@ final class OpenRouterAdClassifierTests: XCTestCase {
         let request = try XCTUnwrap(receivedRequest)
         XCTAssertEqual(request.url?.absoluteString, "https://openrouter.ai/api/v1/chat/completions")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-key")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "HTTP-Referer"), "https://pocket-casts-ad-zapping.example.com")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-OpenRouter-Title"), "Pocket Casts Ad Zapping")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-OpenRouter-App-Visibility"), "hidden")
 
         let body = try XCTUnwrap(receivedBody)
         XCTAssertEqual(body["model"] as? String, "test/model")

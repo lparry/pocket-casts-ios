@@ -92,6 +92,8 @@ class PlayerCell: ThemeableListCell {
 
     private var episode: BaseEpisode?
 
+    private(set) lazy var replayCheckSpinner = ReplayCheckSpinner(after: dayName)
+
     private var isBeingReordered = false {
         didSet {
             guard oldValue != isBeingReordered else { return }
@@ -106,7 +108,8 @@ class PlayerCell: ThemeableListCell {
         }
 
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadProgressChange), name: Constants.Notifications.downloadProgress, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(replayFound(_:)), name: RepeatEpisodeStore.repeatFound, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(replayStatusChanged(_:)), name: RepeatEpisodeStore.repeatFound, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(replayStatusChanged(_:)), name: ReplayFinder.checkFinished, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloaded, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloadStatusChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForStarredChange(_:)), name: Constants.Notifications.episodeStarredChanged, object: nil)
@@ -154,6 +157,7 @@ class PlayerCell: ThemeableListCell {
 
         EpisodeDateHelper.setDate(episode: episode, on: dayName, tintColor: ThemeColor.primaryText01(for: themeOverride))
         ReplayMark.add(to: dayName, episode: episode, tintColor: ThemeColor.primaryIcon01(for: themeOverride))
+        replayCheckSpinner.update(for: episode, color: ThemeColor.primaryIcon01(for: themeOverride))
         accessibilityLabel = labelForAccessibility(episode: episode)
     }
 
@@ -162,7 +166,7 @@ class PlayerCell: ThemeableListCell {
         ReplayFinder.shared.check(episode, in: self) { $0.episode }
     }
 
-    @objc private func replayFound(_ notification: Notification) {
+    @objc private func replayStatusChanged(_ notification: Notification) {
         guard let episode, episode.uuid == notification.object as? String else { return }
 
         populateFrom(episode: episode)
@@ -180,6 +184,9 @@ class PlayerCell: ThemeableListCell {
         let info = episodeInfo.text ?? ""
 
         var desc = [heading, subtitle, title, info]
+        if ReplayFinder.shared.isUnchecked(episode) {
+            desc.append(L10n.accessibilityCheckingForReplay)
+        }
         if episode.keepEpisode {
             desc.append(L10n.statusStarred)
         }
@@ -295,6 +302,7 @@ class PlayerCell: ThemeableListCell {
         selectView.layer.borderWidth = showTick ? 0 : 2
         selectTickImageView.tintColor = AppTheme.colorForStyle(.primaryInteractive02, themeOverride: themeOverride)
         downloadingIndicator.color = AppTheme.colorForStyle(.primaryIcon01, themeOverride: themeOverride)
+        replayCheckSpinner.color = downloadingIndicator.color
         // Update the reorder control color
         let activeTheme = themeOverride ?? Theme.shared.activeTheme
         starIndicator.image = PlayerCell.starIndicatorImage(for: activeTheme)
@@ -318,6 +326,7 @@ class PlayerCell: ThemeableListCell {
         let isAccessibilitySize = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         episodeTitle.numberOfLines = isAccessibilitySize ? 3 : 2
         dayName.numberOfLines = isAccessibilitySize ? 2 : 1
+        replayCheckSpinner.updatePosition()
         invalidateIntrinsicContentSize()
     }
 }

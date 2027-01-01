@@ -34,9 +34,9 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
         do {
             let podcast = try await Self.loadShowNotes(podcastUuid: podcastUuid, episodeUuid: episodeUuid)
             guard let showNotes = podcast.episodes[episodeUuid] else {
-                // They can come a while after the episode
-                FileLog.shared.addMessage("RepeatEpisodeChecker: there are no show notes for \(episodeUuid) yet, trying again later")
-                return .tryLater
+                let result = Self.resultWithoutShowNotes(released: released)
+                FileLog.shared.addMessage("RepeatEpisodeChecker: there are no show notes for \(episodeUuid), \(result == .tryLater ? "trying again later" : "treating it as new")")
+                return result
             }
 
             let episode = EpisodeShowNotes(title: title ?? showNotes.title, released: released ?? showNotes.released, text: showNotes.text)
@@ -63,6 +63,13 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
             FileLog.shared.addMessage("RepeatEpisodeChecker: couldn't check \(episodeUuid), trying again later: \(error)")
             return .tryLater
         }
+    }
+
+    /// Show notes can come a while after the episode. Older episodes never get them, since a podcast's file only has its latest ones.
+    static func resultWithoutShowNotes(released: Date?) -> RepeatCheckResult {
+        guard let released, -released.timeIntervalSinceNow > RefreshOperation.maxWaitForRepeatCheck else { return .tryLater }
+
+        return .isNew
     }
 
     /// The same episode in other podcasts that the app knows

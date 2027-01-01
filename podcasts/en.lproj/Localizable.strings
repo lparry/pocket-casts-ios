@@ -898,6 +898,9 @@
 /* Episode indicator that the current episode was released before and is being released again, like a rerun. */
 "episode_indicator_replay" = "Replay";
 
+/* VoiceOver text for an episode in Up Next while a spinner shows that the app is still finding out whether it was released before. */
+"accessibility_checking_for_replay" = "Checking if this is a replay";
+
 /* Title of a card in an episode's details that says how the app knows the episode was released before. */
 "episode_replay_reason_title" = "Why This Is a Replay";
 

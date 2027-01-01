@@ -266,6 +266,12 @@ final class SkipRepeatsTests: XCTestCase {
         XCTAssertEqual(["first", "second"].filter { store.isRepeat(episodeUuid: $0) == true }.count, 1)
     }
 
+    func testOnlyRecentEpisodesWaitForTheirShowNotes() {
+        XCTAssertEqual(RepeatEpisodeChecker.resultWithoutShowNotes(released: Date(timeIntervalSinceNow: -60 * 60)), .tryLater)
+        XCTAssertEqual(RepeatEpisodeChecker.resultWithoutShowNotes(released: nil), .tryLater)
+        XCTAssertEqual(RepeatEpisodeChecker.resultWithoutShowNotes(released: Date(timeIntervalSinceNow: -7 * 24 * 60 * 60)), .isNew)
+    }
+
     func testShowNotesBecomePlainText() {
         let html = "<p>This episode <b>originally</b> aired in&nbsp;2016</p>\n<p>Q&amp;A</p>"
 

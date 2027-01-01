@@ -15,7 +15,7 @@ class RefreshOperation: Operation, @unchecked Sendable {
     private let repeatCheckTimeout: TimeInterval
 
     /// How long an episode waits for a check that can't be done. After that it counts as new, so that it isn't lost.
-    private static let maxWaitForRepeatCheck: TimeInterval = 24 * 60 * 60
+    static let maxWaitForRepeatCheck: TimeInterval = 24 * 60 * 60
 
     private lazy var apiQueue: OperationQueue = {
         let queue = OperationQueue()

@@ -6,6 +6,9 @@ import UIKit
 /// when it has found a replay.
 @MainActor
 final class ReplayFinder {
+    /// Posted with the episode's uuid when its check has an answer, whichever it is
+    static let checkFinished = Notification.Name("PCReplayCheckFinished")
+
     static let shared = ReplayFinder(checker: { episode in
         await RepeatEpisodeChecker().check(podcastUuid: episode.podcastUuid, episodeUuid: episode.uuid, title: episode.title, released: episode.publishedDate)
     })
@@ -37,6 +40,7 @@ final class ReplayFinder {
 
                 if await checker(next.episode) != .tryLater {
                     checked.insert(next.episode.uuid)
+                    NotificationCenter.default.post(name: Self.checkFinished, object: next.episode.uuid)
                 }
             }
             isChecking = false
@@ -51,6 +55,11 @@ final class ReplayFinder {
             guard let cell else { return false }
             return cell.window != nil && !cell.isHidden && currentEpisode(cell)?.uuid == episode.uuid
         }
+    }
+
+    /// Whether it isn't known yet if the episode is a replay. Files are never checked.
+    func isUnchecked(_ episode: BaseEpisode) -> Bool {
+        (episode as? Episode).map(needsCheck) ?? false
     }
 
     private func needsCheck(_ episode: Episode) -> Bool {

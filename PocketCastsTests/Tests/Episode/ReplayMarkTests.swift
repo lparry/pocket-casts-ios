@@ -43,6 +43,33 @@ final class ReplayMarkTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(nowPlaying.dateLabel.text).hasSuffix(" • REPLAY"))
     }
 
+    func testUpNextShowsASpinnerUntilAnEpisodeIsChecked() throws {
+        let row = PlayerCell(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
+        let nowPlaying = UpNextNowPlayingCell(frame: CGRect(x: 0, y: 0, width: 390, height: 80))
+
+        for isRepeat in [false, true] {
+            let episode = makeEpisode()
+            row.populateFrom(episode: episode)
+            nowPlaying.populateFrom(episode: episode)
+            XCTAssertTrue(row.replayCheckSpinner.isAnimating)
+            XCTAssertTrue(nowPlaying.replayCheckSpinner.isAnimating)
+            XCTAssertTrue(try XCTUnwrap(row.accessibilityLabel).contains(L10n.accessibilityCheckingForReplay))
+
+            RepeatEpisodeStore.shared.save(isRepeat: isRepeat, episodeUuid: episode.uuid)
+            NotificationCenter.default.post(name: ReplayFinder.checkFinished, object: episode.uuid)
+            XCTAssertFalse(row.replayCheckSpinner.isAnimating)
+            XCTAssertFalse(try XCTUnwrap(row.accessibilityLabel).contains(L10n.accessibilityCheckingForReplay))
+
+            nowPlaying.populateFrom(episode: episode)
+            XCTAssertFalse(nowPlaying.replayCheckSpinner.isAnimating)
+        }
+
+        let file = UserEpisode()
+        file.uuid = UUID().uuidString
+        row.populateFrom(episode: file)
+        XCTAssertFalse(row.replayCheckSpinner.isAnimating)
+    }
+
     func testTheReasonIsShownBelowTheMessage() throws {
         let episode = makeEpisode()
         let message = UIView(), below = UIView()
@@ -105,10 +132,12 @@ final class ReplayMarkTests: XCTestCase {
         let finder = ReplayFinder(checker: { _ in results.removeFirst() })
 
         for remaining in [1, 0, 0] {
+            XCTAssertEqual(finder.isUnchecked(episode), !results.isEmpty)
             finder.check(episode) { true }
             try? await Task.sleep(for: .milliseconds(100))
             XCTAssertEqual(results.count, remaining)
         }
+        XCTAssertFalse(finder.isUnchecked(episode))
     }
 
     private func makeEpisode() -> Episode {

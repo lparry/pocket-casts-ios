@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Switches to the pushed version of this script and runs that, so the merge always uses its list of branches.
+# Fetches, then switches to the pushed version of this script and runs that, so the merge always uses its list of branches and
+# what was last pushed to them.
 # The braces make bash read the whole script first, since switching replaces the file while it runs.
 {
   if [[ "$1" != merge ]]; then
-    jj new lparry/mega-merge@origin && exec "$(jj root)/scripts/mega-merge" merge
+    jj git fetch --remote origin && jj new lparry/mega-merge@origin && exec "$(jj root)/scripts/mega-merge" merge
     exit 1
   fi
 

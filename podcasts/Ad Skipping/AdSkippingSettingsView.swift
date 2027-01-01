@@ -130,6 +130,15 @@ struct AdSkippingSettingsView: View {
                         modelDraft = manager.openRouterModel
                     }
             }
+
+            Menu(L10n.adSkippingModelSuggestions) {
+                ForEach(OpenRouterAdClassifier.suggestedModels, id: \.self) { model in
+                    Button(model) {
+                        manager.openRouterModel = model
+                        modelDraft = model
+                    }
+                }
+            }
         } header: {
             Text(L10n.adSkippingApiKeyHeader)
         } footer: {

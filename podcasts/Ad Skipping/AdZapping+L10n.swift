@@ -38,6 +38,8 @@ extension L10n {
   static var adSkippingApiKeyFooter: String { return L10n.adZappingTr("ad_skipping_api_key_footer", fallback: "Transcripts are sent to this OpenRouter model to find the ads. The key stays in this device's keychain.") }
   /// Label for the field holding the OpenRouter model name, like anthropic/claude-sonnet-5.5
   static var adSkippingModel: String { return L10n.adZappingTr("ad_skipping_model", fallback: "Model") }
+  /// Button below the model field that opens a menu of OpenRouter models to pick from, instead of typing a name
+  static var adSkippingModelSuggestions: String { return L10n.adZappingTr("ad_skipping_model_suggestions", fallback: "Suggested Models") }
   /// Says which model finds the ads. %1$@ is the model, like "On device" or "OpenRouter · anthropic/claude-sonnet-5.5"
   static func adSkippingClassifierActive(_ p1: Any) -> String {
     return L10n.adZappingTr("ad_skipping_classifier_active", String(describing: p1), fallback: "Finding ads with %1$@")

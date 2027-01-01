@@ -3,6 +3,17 @@ import Foundation
 /// Asks a model on OpenRouter, with the listener's own key, to find the ads in a transcript
 struct OpenRouterAdClassifier: AdClassifier {
     static let defaultModel = "anthropic/claude-sonnet-5.5"
+
+    /// Offered next to the model field. Apart from the default they're cheap, and OpenRouter keeps the ones that start with `~`
+    /// on the latest version. Each supports the JSON schemas that the answers need.
+    static let suggestedModels = [
+        defaultModel,
+        "~anthropic/claude-haiku-latest",
+        "~openai/gpt-luna-latest",
+        "~deepseek/deepseek-flash-latest",
+        "~z-ai/glm-flash-latest"
+    ]
+
     static let identifierPrefix = "openrouter:"
 
     private static let endpoint = URL(string: "https://openrouter.ai/api/v1/chat/completions")!

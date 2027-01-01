@@ -14,6 +14,7 @@ extension ShowNotesArchive {
         isSyncing = true
         defer { isSyncing = false }
 
+        FileLog.shared.addMessage("ShowNotesArchive: syncing with iCloud")
         do {
             guard let account = try await cloud.account() else {
                 FileLog.shared.addMessage("ShowNotesArchive: not syncing, there's no iCloud account")
@@ -30,6 +31,7 @@ extension ShowNotesArchive {
                 try await download(from: cloud)
             }
             try await upload(to: cloud)
+            FileLog.shared.addMessage("ShowNotesArchive: finished syncing with iCloud")
         } catch {
             FileLog.shared.addMessage("ShowNotesArchive: couldn't finish syncing, trying again after the next refresh: \(error)")
         }
@@ -59,9 +61,15 @@ extension ShowNotesArchive {
     }
 
     private func upload(to cloud: ShowNotesCloud) async throws {
+        let changed = podcastUuids().filter { load($0)?.cloudVersion == nil }
+        guard !changed.isEmpty else { return }
+
         var uploaded = 0
-        for podcastUuid in podcastUuids() {
-            guard let podcast = load(podcastUuid), podcast.cloudVersion == nil else { continue }
+        FileLog.shared.addMessage("ShowNotesArchive: uploading \(changed.count) podcasts to iCloud")
+        // Also when it fails halfway
+        defer { FileLog.shared.addMessage("ShowNotesArchive: uploaded \(uploaded) podcasts to iCloud") }
+        for podcastUuid in changed {
+            guard let podcast = load(podcastUuid) else { continue }
 
             let version = UUID().uuidString
             try await cloud.upload(try JSONEncoder().encode(podcast), version: version, podcastUuid: podcastUuid)
@@ -71,9 +79,6 @@ extension ShowNotesArchive {
                 latest.cloudVersion = version
                 try write(latest, podcastUuid: podcastUuid)
             }
-        }
-        if uploaded > 0 {
-            FileLog.shared.addMessage("ShowNotesArchive: uploaded \(uploaded) podcasts to iCloud")
         }
     }
 

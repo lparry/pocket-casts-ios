@@ -320,6 +320,29 @@ final class SkipRepeatsTests: XCTestCase {
         XCTAssertEqual(playedSince, [podcastUuid])
     }
 
+    func testShowNotesOfPlayedEpisodesAreSavedFromTheListeningHistory() async {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        addEpisode("played", title: "Played", podcastUuid: otherPodcastUuid)
+        addEpisode("not played", title: "Not played", podcastUuid: podcastUuid)
+        DataManager.shared.setEpisodePlaybackInteractionDate(interactionDate: Date(), episodeUuid: "played")
+        let archive = ShowNotesArchive(folder: folder)
+        let downloads = OSAllocatedUnfairLock(initialState: [String]())
+        let download: @Sendable (String) async throws -> PodcastShowNotes = { podcastUuid in
+            let count = downloads.withLock { $0.append(podcastUuid); return $0.count }
+            if count == 1 { throw URLError(.notConnectedToInternet) }
+            return PodcastShowNotes(episodes: ["played": EpisodeShowNotes(title: "Played", released: nil, text: "Notes")])
+        }
+
+        // The first download fails, so it's tried again the next time, and then it's done
+        for expected in [1, 2, 2] {
+            await archive.saveListeningHistory(download: download)
+            XCTAssertEqual(downloads.withLock { $0 }, Array(repeating: otherPodcastUuid, count: expected))
+        }
+        let saved = await archive.showNotes(podcastUuid: otherPodcastUuid)
+        XCTAssertEqual(saved?.episodes["played"]?.text, "Notes")
+    }
+
     func testShowNotesBecomePlainText() {
         let html = "<p>This episode <b>originally</b> aired in&nbsp;2016</p>\n<p>Q&amp;A</p>"
 

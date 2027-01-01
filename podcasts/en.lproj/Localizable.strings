@@ -902,7 +902,10 @@
 "episode_replay_reason_title" = "Why This Is a Replay";
 
 /* Shown in an episode's details as the reason that it's a replay. %1$@ is the date that the earlier episode was released, like 27 August 2018. */
-"episode_replay_reason_same_title" = "It has the same title and similar show notes as the episode from %1$@.";
+"episode_replay_reason_similar_episode" = "Its title and show notes are much the same as those of the episode from %1$@.";
+
+/* Shown in an episode's details as the reason that it's a replay, when the same episode of another podcast is in the user's Up Next or listening history. %1$@ is the name of that podcast. %2$@ is the date that it was released there, like 27 August 2018. */
+"episode_replay_reason_other_podcast" = "Its title and show notes are much the same as those of the %1$@ episode from %2$@, which is in your Up Next or listening history.";
 
 /* Shown in an episode's details above a quote from its show notes, when an AI model decided from it that the episode is a replay. %1$@ is the name of the model, like anthropic/claude-sonnet-5.5. */
 "episode_replay_reason_model" = "%1$@ decided this from:";

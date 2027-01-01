@@ -63,7 +63,11 @@ final class ReplayReasonView: UIView {
         details.themeOverride = themeOverride
 
         details.text = if let earlierRelease = reason.earlierRelease {
-            L10n.episodeReplayReasonSameTitle(DateFormatHelper.shared.longLocalizedFormat(earlierRelease))
+            if let podcast = reason.podcast {
+                L10n.episodeReplayReasonOtherPodcast(podcast, DateFormatHelper.shared.longLocalizedFormat(earlierRelease))
+            } else {
+                L10n.episodeReplayReasonSimilarEpisode(DateFormatHelper.shared.longLocalizedFormat(earlierRelease))
+            }
         } else {
             ([reason.model.map(L10n.episodeReplayReasonModel)].compactMap { $0 } + reason.sentences.map { "“\($0)”" }).joined(separator: "\n")
         }

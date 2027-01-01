@@ -62,7 +62,11 @@ final class ReplayMarkTests: XCTestCase {
         let earlier = Date(timeIntervalSince1970: 1_535_328_000)
         RepeatEpisodeStore.shared.save(isRepeat: true, reason: RepeatReason(sentences: [], earlierRelease: earlier), episodeUuid: episode.uuid)
         ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
-        XCTAssertEqual(reasonView.details.text, L10n.episodeReplayReasonSameTitle(DateFormatHelper.shared.longLocalizedFormat(earlier)))
+        XCTAssertEqual(reasonView.details.text, L10n.episodeReplayReasonSimilarEpisode(DateFormatHelper.shared.longLocalizedFormat(earlier)))
+
+        RepeatEpisodeStore.shared.save(isRepeat: true, reason: RepeatReason(sentences: [], earlierRelease: earlier, podcast: "The Populist"), episodeUuid: episode.uuid)
+        ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)
+        XCTAssertEqual(reasonView.details.text, L10n.episodeReplayReasonOtherPodcast("The Populist", DateFormatHelper.shared.longLocalizedFormat(earlier)))
 
         RepeatEpisodeStore.shared.save(isRepeat: true, reason: RepeatReason(sentences: ["An oldie."], model: "a/model"), episodeUuid: episode.uuid)
         ReplayReasonView.update(below: message, episode: episode, themeOverride: nil)

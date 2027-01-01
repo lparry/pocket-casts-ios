@@ -1,14 +1,7 @@
 import Foundation
 
-/// An episode in the show notes file of its podcast
-struct EpisodeShowNotes {
-    let title: String
-    let released: Date?
-    let text: String
-}
-
-/// Tells from fixed rules whether an episode is a repeat of an earlier one: its title or show notes say so, or the podcast has
-/// an earlier episode with the same title and much the same show notes.
+/// Tells from fixed rules whether an episode is a repeat of an earlier one: its title or show notes say so, or there's an
+/// earlier episode with much the same title and show notes.
 enum RepeatEpisodeEvidence {
     private static let label = #"(encore|classic|replay|repeat|throwback|re-?(run|broadcast|air|release|issue))( (episode|presentation))?"#
     private static let released = #"(aired|published|released|broadcast(ed)?|ran|recorded|posted|dropped)"#
@@ -48,23 +41,26 @@ enum RepeatEpisodeEvidence {
         #"\b(bring(ing)? you|here['’]s|with) (\w+ of )?(an?|our) ((19|20)\d\d )?favou?rite ((19|20)\d\d )?(episode|conversation|interview|stor(y|ies))s?\b"#
     ].map(regex)
 
-    /// Parts of a title that are different when an episode is repeated, like "(Update)", "(2021)" or "(Ep. 511 Replay)"
-    private static let changingTitleParts = regex(#"[(\[]([^)\]]*\b(update|updated|\#(label))|(19|20)\d\d)\s*[)\]]"#)
-
-    /// How much of the show notes has to be the same for an earlier episode with the same title to count
-    private static let minSimilarity = 0.5
-
     private static let week: TimeInterval = 7 * 24 * 60 * 60
 
     /// Why the episode is a repeat, or nil if it isn't
-    static func reason(episode: EpisodeShowNotes, others: some Sequence<EpisodeShowNotes>) -> RepeatReason? {
+    static func reason(episode: EpisodeShowNotes, in podcast: PodcastShowNotes) -> RepeatReason? {
         if matches(titleRules, episode.title) { return RepeatReason(sentences: [episode.title]) }
 
         if let sentence = sentences(episode.text).first(where: { says($0, released: episode.released) }) {
             return RepeatReason(sentences: [sentence])
         }
 
-        return earlierRelease(of: episode, in: others).map { RepeatReason(sentences: [], earlierRelease: $0) }
+        return earlierRelease(of: episode, in: podcast).map { RepeatReason(sentences: [], earlierRelease: $0) }
+    }
+
+    private static func earlierRelease(of episode: EpisodeShowNotes, in podcast: PodcastShowNotes) -> Date? {
+        guard let released = episode.released else { return nil }
+
+        return podcast.episodes.values.filter { other in
+            guard let otherReleased = other.released, released.timeIntervalSince(otherReleased) > week else { return false }
+            return podcast.isSame(episode, other)
+        }.compactMap(\.released).min()
     }
 
     private static func says(_ sentence: String, released: Date?) -> Bool {
@@ -75,39 +71,6 @@ enum RepeatEpisodeEvidence {
         return !dates.matches(in: sentence, range: NSRange(sentence.startIndex..., in: sentence)).contains { match in
             match.date.map { abs(released.timeIntervalSince($0)) <= week } ?? false
         }
-    }
-
-    // MARK: - Same title
-
-    private static func earlierRelease(of episode: EpisodeShowNotes, in others: some Sequence<EpisodeShowNotes>) -> Date? {
-        guard let released = episode.released else { return nil }
-
-        // A repeat can have something before its title, like "Selects: How Pollen Works"
-        let titles = Set([episode.title] + [":", "|"].compactMap { separator in
-            episode.title.range(of: separator).map { String(episode.title[$0.upperBound...]) }
-        }).map(comparableTitle).filter { !$0.isEmpty }
-        let words = words(episode.text)
-
-        return others.compactMap { other -> Date? in
-            guard let date = other.released, released.timeIntervalSince(date) > week, titles.contains(comparableTitle(other.title)) else { return nil }
-
-            let otherWords = self.words(other.text)
-            let fewest = min(words.count, otherWords.count)
-            return fewest > 0 && Double(words.intersection(otherWords).count) / Double(fewest) >= minSimilarity ? date : nil
-        }.min()
-    }
-
-    private static func comparableTitle(_ title: String) -> String {
-        changingTitleParts.stringByReplacingMatches(in: title, range: NSRange(title.startIndex..., in: title), withTemplate: " ")
-            .lowercased()
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-    }
-
-    /// The longer words, which say what the episode is about
-    private static func words(_ text: String) -> Set<String> {
-        Set(text.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { $0.count > 3 })
     }
 
     // MARK: - Text

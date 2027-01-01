@@ -138,18 +138,132 @@ final class SkipRepeatsTests: XCTestCase {
         }
     }
 
-    func testRepeatsOfAnEarlierTitle() throws {
-        let notes = "Pollen makes people sneeze, but without it there would be no flowers."
-        let earlier = EpisodeShowNotes(title: "How Pollen Works", released: try date(2019, 4, 6), text: notes)
+    func testRepeatsWithMuchTheSameTitleAndShowNotes() throws {
+        let notes = "Most Australians know the story of Pauline Hanson, but her adviser James Ashby wields as much influence over the party."
+        let released = try date(2026, 9, 21)
+        let repeated = RepeatReason(sentences: [], earlierRelease: released)
+        let earlier = EpisodeShowNotes(title: "The Populist: The favourite son | Episode 2 – Full Story podcast", released: released, text: notes)
+        let others = [earlier] + ["Why are we shy?", "Time travel is possible", "What keeps data safe?"].map { EpisodeShowNotes(title: $0, released: released, text: $0) }
 
-        for title in ["How Pollen Works", "Selects: How Pollen Works", "How Pollen Works (Update)", "How pollen works (2019)"] {
-            XCTAssertEqual(reason(title, "This week: " + notes, others: [earlier]), RepeatReason(sentences: [], earlierRelease: earlier.released), title)
+        for (title, showNotes) in [
+            ("The Populist: The favourite son | Episode 2", notes),
+            ("Summer Listening: The favourite son", notes),
+            ("The favourite son", "Most Australians know Pauline Hanson. But her adviser James Ashby has as much influence within the party."),
+            ("The favourite son behind Hanson", "This week: " + notes)
+        ] {
+            XCTAssertEqual(reason(title, showNotes, others: others), repeated, title)
         }
-        XCTAssertNil(reason("How Pollen Works", "An entirely different conversation about bees and honey.", others: [earlier]))
-        XCTAssertNil(reason("How Pollen Works (Part 2)", notes, others: [earlier]))
-        XCTAssertNil(reason("How Pollen Works", others: [earlier]))
+        for (title, showNotes) in [
+            ("The Populist: The favourite son | Episode 3", notes),
+            ("The Populist: The social contract | Episode 4", "The party was the first with a website, and its online game is among the most effective."),
+            ("The favourite son", "How firstborn children are treated differently by their parents around the world."),
+            ("How do fish sleep?", "Most Australians know the story of fish, but not how much they sleep.")
+        ] {
+            XCTAssertNil(reason(title, showNotes, others: others), title)
+        }
         // The same episode, or one that was uploaded again
-        XCTAssertNil(reason("How Pollen Works", notes, others: [EpisodeShowNotes(title: "How Pollen Works", released: try date(2026, 12, 29), text: notes)]))
+        XCTAssertNil(reason("The favourite son", notes, others: [EpisodeShowNotes(title: "The favourite son", released: try date(2026, 12, 29), text: notes)]))
+    }
+
+    func testBulletinsWithTheSameTitleEveryDayAreNew() throws {
+        let bulletins = try (1 ... 20).map { day in
+            EpisodeShowNotes(title: "Evening News", released: try date(2026, 12, day), text: "The latest headlines from around the country. Follow us on social media for updates.")
+        }
+
+        XCTAssertNil(reason("Evening News", bulletins[0].text, others: bulletins))
+    }
+
+    func testTheSameEpisodeInAnotherPodcast() {
+        let notes = "Victorian voters sent the government a message. The treasurer speaks with the political editor about inflation."
+        let filler = ["Why are we shy?", "Time travel is possible", "What keeps data safe?"].map { EpisodeShowNotes(title: $0, released: nil, text: $0) }
+        let episode = EpisodeShowNotes(title: "Jim Chalmers on Labor’s ‘disaster’ in Victoria – Full Story podcast", released: nil, text: notes)
+        let copy = EpisodeShowNotes(title: "Jim Chalmers on Labor's 'disaster' in Victoria", released: nil, text: notes + " Read more at the Guardian.")
+        let other = EpisodeShowNotes(title: "Jim Chalmers on the budget", released: nil, text: "The treasurer answers his critics after handing down the budget.")
+        let (podcast, otherPodcast) = (showNotes([episode] + filler), showNotes([copy, other]))
+
+        XCTAssertTrue(podcast.isSame(episode, copy, from: otherPodcast))
+        XCTAssertTrue(otherPodcast.isSame(copy, episode, from: podcast))
+        XCTAssertFalse(podcast.isSame(episode, other, from: otherPodcast))
+    }
+
+    func testTwoPodcastsWithTheirOwnEpisodesAboutASubjectAreNotCopies() {
+        let first = EpisodeShowNotes(title: "The Wright Brothers", released: nil, text: "Orville and Wilbur Wright were not trained professionals, but they were rigorous experimenters who ended up changing the world.")
+        let second = EpisodeShowNotes(title: "The Wright Brothers", released: nil, text: "104 years ago this week, Wilbur and Orville Wright managed to coax their spruce biplane off the North Carolina sand for twelve seconds.")
+
+        XCTAssertFalse(showNotes([first]).isSame(first, second, from: showNotes([second])))
+    }
+
+    func testEpisodesOfOtherPodcastsAreFoundByTheirTitles() {
+        for (uuid, title, podcast) in [
+            ("match", "Aeroplanes and Bulldozers", otherPodcastUuid),
+            ("other title", "The Populist | Episode 1", otherPodcastUuid),
+            ("same podcast", "Aeroplanes and bulldozers", podcastUuid)
+        ] {
+            addEpisode(uuid, title: title, podcastUuid: podcast)
+        }
+
+        let episodes = ["Aeroplanes and bulldozers | Episode 1", "The favourite son | Episode 2"].map {
+            EpisodeShowNotes(title: "The Populist: " + $0, released: nil, text: "")
+        }
+        let found = RepeatEpisodeChecker.episodesWithSimilarTitle(to: episodes[0], in: showNotes(episodes), podcastUuid: podcastUuid)
+        XCTAssertEqual(found.map(\.uuid), ["match"])
+    }
+
+    func testACopyInAnotherPodcastOnlyCountsWhileTheListenerHasIt() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/repeats.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let other = try XCTUnwrap(DataManager.shared.findPodcast(uuid: otherPodcastUuid))
+        other.title = "The Populist"
+        DataManager.shared.save(podcast: other)
+        addEpisode("first", title: nil, podcastUuid: otherPodcastUuid)
+        addEpisode("second", title: nil, podcastUuid: podcastUuid)
+        let first = try XCTUnwrap(EpisodeCopy(episodeUuid: "first", podcastUuid: otherPodcastUuid, released: date(2026, 12, 20)))
+        let second = try XCTUnwrap(EpisodeCopy(episodeUuid: "second", podcastUuid: podcastUuid, released: date(2026, 12, 21)))
+
+        RepeatEpisodeStore(fileURL: file).save(copies: [first], of: second)
+        let store = RepeatEpisodeStore(fileURL: file)
+        XCTAssertNil(store.isRepeat(episodeUuid: "second"))
+        store.save(isRepeat: false, episodeUuid: "second")
+        XCTAssertEqual(store.isRepeat(episodeUuid: "second"), false)
+
+        queue.added = ["first"]
+        XCTAssertEqual(store.isRepeat(episodeUuid: "second"), true)
+        XCTAssertEqual(store.repeatReason(episodeUuid: "second"), RepeatReason(sentences: [], earlierRelease: first.released, podcast: "The Populist"))
+        XCTAssertNil(store.isRepeat(episodeUuid: "first"))
+
+        // Of two in Up Next, only the later one is a repeat
+        queue.added = ["first", "second"]
+        XCTAssertEqual(store.isRepeat(episodeUuid: "second"), true)
+        XCTAssertNil(store.isRepeat(episodeUuid: "first"))
+
+        queue.added = ["second"]
+        XCTAssertEqual(store.isRepeat(episodeUuid: "second"), false)
+        XCTAssertEqual(store.isRepeat(episodeUuid: "first"), true)
+
+        queue.added = []
+        XCTAssertNil(store.isRepeat(episodeUuid: "first"))
+        DataManager.shared.setEpisodePlaybackInteractionDate(interactionDate: Date(), episodeUuid: "first")
+        XCTAssertEqual(store.isRepeat(episodeUuid: "second"), true)
+    }
+
+    func testOneOfTwoCopiesReleasedAtTheSameTimeIsARepeat() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString)/repeats.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        addEpisode("first", title: nil, podcastUuid: otherPodcastUuid)
+        addEpisode("second", title: nil, podcastUuid: podcastUuid)
+        let released = try date(2026, 12, 20)
+        let first = try XCTUnwrap(EpisodeCopy(episodeUuid: "first", podcastUuid: otherPodcastUuid, released: released))
+        let second = try XCTUnwrap(EpisodeCopy(episodeUuid: "second", podcastUuid: podcastUuid, released: released))
+        let store = RepeatEpisodeStore(fileURL: file)
+        store.save(copies: [second], of: first)
+
+        // Both come in one refresh: the one that's added first is new, and then the other one is a repeat
+        XCTAssertNil(store.isRepeat(episodeUuid: "first"))
+        queue.added = ["first"]
+        XCTAssertEqual(store.isRepeat(episodeUuid: "second"), true)
+
+        queue.added = ["first", "second"]
+        XCTAssertEqual(["first", "second"].filter { store.isRepeat(episodeUuid: $0) == true }.count, 1)
     }
 
     func testShowNotesBecomePlainText() {
@@ -161,12 +275,12 @@ final class SkipRepeatsTests: XCTestCase {
     func testShowNotesOfAPodcast() {
         let data = Data(#"{"podcast": {"episodes": [{"uuid": "1", "title": "First", "published": "2026-12-28T08:00:00Z", "show_notes": "<p>One</p>"}, {"uuid": "2"}]}}"#.utf8)
 
-        let episodes = RepeatEpisodeChecker.showNotes(fromPodcastShowInfo: data)
+        let episodes = RepeatEpisodeChecker.showNotes(fromPodcastShowInfo: data).episodes
         XCTAssertEqual(episodes["1"]?.title, "First")
         XCTAssertEqual(episodes["1"]?.released, Date(timeIntervalSince1970: 1_798_444_800))
         XCTAssertEqual(episodes["1"]?.text, "One")
         XCTAssertEqual(episodes["2"]?.text, "")
-        XCTAssertTrue(RepeatEpisodeChecker.showNotes(fromPodcastShowInfo: Data("Not found".utf8)).isEmpty)
+        XCTAssertTrue(RepeatEpisodeChecker.showNotes(fromPodcastShowInfo: Data("Not found".utf8)).episodes.isEmpty)
     }
 
     // MARK: - Models
@@ -264,11 +378,24 @@ final class SkipRepeatsTests: XCTestCase {
 
     private func reason(_ title: String, _ showNotes: String = "", others: [EpisodeShowNotes] = []) -> RepeatReason? {
         let episode = EpisodeShowNotes(title: title, released: try? date(2026, 12, 30), text: showNotes)
-        return RepeatEpisodeEvidence.reason(episode: episode, others: others + [episode])
+        return RepeatEpisodeEvidence.reason(episode: episode, in: self.showNotes(others + [episode]))
+    }
+
+    private func showNotes(_ episodes: [EpisodeShowNotes]) -> PodcastShowNotes {
+        PodcastShowNotes(episodes: Dictionary(uniqueKeysWithValues: episodes.enumerated().map { ("\($0)", $1) }))
     }
 
     private func date(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
         try XCTUnwrap(Calendar.current.date(from: DateComponents(year: year, month: month, day: day)))
+    }
+
+    private func addEpisode(_ uuid: String, title: String?, podcastUuid: String) {
+        let episode = Episode()
+        episode.uuid = uuid
+        episode.title = title
+        episode.podcastUuid = podcastUuid
+        episode.addedDate = Date()
+        DataManager.shared.save(episode: episode)
     }
 
     private func addCandidate(_ uuid: String, podcastUuid: String? = nil, addedDate: Date = Date()) {

@@ -293,10 +293,13 @@ class EpisodeDetailViewController: FakeNavViewController, UIDocumentInteractionC
         addCustomObserver(Constants.Notifications.episodeStarredChanged, selector: #selector(specificEpisodeEventDidFire(_:)))
         addCustomObserver(Constants.Notifications.episodeDownloadStatusChanged, selector: #selector(specificEpisodeEventDidFire(_:)))
         addCustomObserver(ServerNotifications.episodeTypeOrLengthChanged, selector: #selector(specificEpisodeEventDidFire(_:)))
+        addCustomObserver(RepeatEpisodeStore.repeatFound, selector: #selector(specificEpisodeEventDidFire(_:)))
 
         addCustomObserver(Constants.Notifications.manyEpisodesChanged, selector: #selector(generalEpisodeEventDidFire))
 
         AnalyticsHelper.episodeOpened(podcastUuid: episode.podcastUuid, episodeUuid: episode.uuid)
+
+        ReplayFinder.shared.check(episode) { [weak self] in self?.viewIfLoaded?.window != nil }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -430,6 +433,10 @@ class EpisodeDetailViewController: FakeNavViewController, UIDocumentInteractionC
         updateArtwork()
 
         episodeInfo.text = DateFormatHelper.shared.longLocalizedFormat(episode.publishedDate) + " · " + episode.displayableTimeLeft()
+        if ReplayMark.isReplay(episode) {
+            episodeInfo.text? += " · " + L10n.episodeIndicatorReplay
+        }
+        ReplayReasonView.update(below: messageContainerView, episode: episode, themeOverride: themeOverride)
 
         updateStar()
 

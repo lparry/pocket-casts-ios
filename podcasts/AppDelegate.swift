@@ -101,6 +101,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
             ServerConfig.shared.syncDelegate = ServerSyncManager.shared
             ServerConfig.shared.playbackDelegate = PlaybackManager.shared
+            RepeatEpisodeChecker.keepShowNotesInICloud(containerIdentifier: "iCloud.au.com.lparry.podcasts")
             checkDefaults()
 
             logActiveDownloadTasks()

@@ -168,6 +168,7 @@ class EpisodeCell: ThemeableCell, MainEpisodeActionViewDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellFromSpecificEvent(_:)), name: Constants.Notifications.episodeStarredChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellFromSpecificEvent(_:)), name: Constants.Notifications.episodeDownloadStatusChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellFromSpecificEvent(_:)), name: ServerNotifications.episodeTypeOrLengthChanged, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(updateCellFromSpecificEvent(_:)), name: RepeatEpisodeStore.repeatFound, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellFromSpecificEvent(_:)), name: Constants.Notifications.playbackPositionSaved, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellFromSpecificEvent(_:)), name: Constants.Notifications.episodePlayStatusChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellFromSpecificEvent(_:)), name: Constants.Notifications.episodeDownloaded, object: nil)
@@ -332,6 +333,7 @@ class EpisodeCell: ThemeableCell, MainEpisodeActionViewDelegate {
         inUpNext = PlaybackManager.shared.inUpNext(episode: episode)
 
         EpisodeDateHelper.setDate(episode: episode, on: dayName, tintColor: mainTintColor)
+        ReplayMark.add(to: dayName, episode: episode, tintColor: mainTintColor)
 
         if episode.wasDeleted {
             informationLabel.text = L10n.podcastUnavailable + " • " + episode.displayableInfo(includeSize: false)
@@ -467,6 +469,11 @@ class EpisodeCell: ThemeableCell, MainEpisodeActionViewDelegate {
                 self.populateFrom(episode: newEpisode, tintColor: self.mainTintColor, playlistUuid: self.playlistUuid, podcastUuid: self.podcastUuid)
             }
         }
+    }
+
+    /// Finds out whether the episode is a replay, if that isn't known yet. The mark appears when it turns out to be one.
+    func checkForReplay() {
+        ReplayFinder.shared.check(episode, in: self) { $0.episode }
     }
 
     @objc private func upNextEpisodeChanged(_ notification: Notification) {

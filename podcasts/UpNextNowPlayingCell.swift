@@ -1,4 +1,5 @@
 import PocketCastsDataModel
+import PocketCastsServer
 import PocketCastsUtils
 import UIKit
 
@@ -78,6 +79,9 @@ class UpNextNowPlayingCell: ThemeableListCell {
     ]
 
     private var episode: BaseEpisode? = nil
+
+    private(set) lazy var replayCheckSpinner = ReplayCheckSpinner(after: dateLabel)
+
     private var progressWidthReference: CGFloat = 0
 
     override func contentDidLoad() {
@@ -92,6 +96,8 @@ class UpNextNowPlayingCell: ThemeableListCell {
         NotificationCenter.default.addObserver(self, selector: #selector(updatePlayingAnimation), name: Constants.Notifications.playbackPaused, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updatePlayingAnimation), name: Constants.Notifications.playbackStarted, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadProgressChange), name: Constants.Notifications.downloadProgress, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(replayStatusChanged(_:)), name: RepeatEpisodeStore.repeatFound, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(replayStatusChanged(_:)), name: ReplayFinder.checkFinished, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloaded, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateCellForDownloadStatusChange(_:)), name: Constants.Notifications.episodeDownloadStatusChanged, object: nil)
 
@@ -114,12 +120,26 @@ class UpNextNowPlayingCell: ThemeableListCell {
         }
 
         EpisodeDateHelper.setDate(episode: episode, on: dateLabel, tintColor: ThemeColor.primaryText02(for: themeOverride))
+        ReplayMark.add(to: dateLabel, episode: episode, tintColor: ThemeColor.primaryIcon01(for: themeOverride))
+        replayCheckSpinner.update(for: episode, color: ThemeColor.primaryIcon01(for: themeOverride))
 
         if let dateText = dateLabel.text {
-            dateLabel.accessibilityLabel = L10n.queueNowPlayingAccessibility(dateText)
+            let checking = ReplayFinder.shared.isUnchecked(episode) ? [L10n.accessibilityCheckingForReplay] : []
+            dateLabel.accessibilityLabel = ([L10n.queueNowPlayingAccessibility(dateText)] + checking).joined(separator: ". ")
         }
         progressUpdated(animated: false)
         updateDownloadStatus()
+    }
+
+    /// Finds out whether the episode is a replay, if that isn't known yet. The mark appears when it turns out to be one.
+    func checkForReplay() {
+        ReplayFinder.shared.check(episode, in: self) { $0.episode }
+    }
+
+    @objc private func replayStatusChanged(_ notification: Notification) {
+        guard let episode, episode.uuid == notification.object as? String else { return }
+
+        populateFrom(episode: episode)
     }
 
     @objc func progressUpdated(animated: Bool = true) {
@@ -209,6 +229,7 @@ class UpNextNowPlayingCell: ThemeableListCell {
             disclosureImageView.tintColor = AppTheme.colorForStyle(.primaryInteractive01, themeOverride: themeOverride)
         }
         downloadingIndicator.color = AppTheme.colorForStyle(.primaryIcon01, themeOverride: themeOverride)
+        replayCheckSpinner.color = downloadingIndicator.color
         playingAnimationView.setFillColor(AppTheme.colorForStyle(.primaryText01, themeOverride: themeOverride))
     }
 
@@ -290,6 +311,7 @@ class UpNextNowPlayingCell: ThemeableListCell {
         let isAccessibilitySize = traitCollection.preferredContentSizeCategory.isAccessibilityCategory
         episodeTitle.numberOfLines = isAccessibilitySize ? 3 : 1
         dateLabel.numberOfLines = isAccessibilitySize ? 2 : 1
+        replayCheckSpinner.updatePosition()
 
         updateLayout()
         invalidateIntrinsicContentSize()

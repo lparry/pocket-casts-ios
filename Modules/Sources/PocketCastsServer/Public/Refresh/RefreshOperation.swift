@@ -59,6 +59,10 @@ class RefreshOperation: Operation, @unchecked Sendable {
             // let various bits of the app know we have finished the refresh
             ServerNotificationsHelper.shared.firePodcastRefreshSucceeded()
 
+            Task.detached(priority: .utility) {
+                await RepeatEpisodeChecker.saveShowNotesOfListeningHistory()
+            }
+
             if isCancelled {
                 cleanupAfterCancel()
 

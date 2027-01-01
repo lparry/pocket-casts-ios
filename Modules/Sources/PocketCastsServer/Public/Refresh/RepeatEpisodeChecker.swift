@@ -65,7 +65,7 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
         }
     }
 
-    /// Show notes can come a while after the episode. Older episodes never get them, since a podcast's file only has its latest ones.
+    /// Show notes can come a while after the episode. Older episodes never get them, since the server only has those of the podcast's latest ones.
     static func resultWithoutShowNotes(released: Date?) -> RepeatCheckResult {
         guard let released, -released.timeIntervalSinceNow > RefreshOperation.maxWaitForRepeatCheck else { return .tryLater }
 
@@ -101,9 +101,24 @@ public struct RepeatEpisodeChecker: RepeatEpisodeChecking {
         let latest = latestShowNotes.withLock { $0.first { $0.podcastUuid == podcastUuid }?.showNotes }
         if let latest, latest.episodes[episodeUuid] != nil { return latest }
 
-        let loaded = showNotes(fromPodcastShowInfo: try await showInfoRetriever.loadShowInfoData(for: podcastUuid))
+        let archive = ShowNotesArchive.shared
+        let saved = await archive.showNotes(podcastUuid: podcastUuid)
+        let loaded = if let saved, saved.episodes[episodeUuid]?.text.isEmpty == false {
+            saved
+        } else {
+            await archive.add(try await download(podcastUuid: podcastUuid), podcastUuid: podcastUuid)
+        }
         latestShowNotes.withLock { $0 = Array(([(podcastUuid, loaded)] + $0.filter { $0.podcastUuid != podcastUuid }).prefix(3)) }
         return loaded
+    }
+
+    private static func download(podcastUuid: String) async throws -> PodcastShowNotes {
+        showNotes(fromPodcastShowInfo: try await showInfoRetriever.loadShowInfoData(for: podcastUuid))
+    }
+
+    /// Keeps the show notes of the episodes in the listening history, to compare later episodes with
+    static func saveShowNotesOfListeningHistory() async {
+        await ShowNotesArchive.shared.saveListeningHistory { try await download(podcastUuid: $0) }
     }
 
     /// Each episode's show notes by its uuid, from the show notes endpoint's JSON for the whole podcast

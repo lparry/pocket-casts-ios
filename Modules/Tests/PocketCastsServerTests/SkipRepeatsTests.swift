@@ -272,6 +272,54 @@ final class SkipRepeatsTests: XCTestCase {
         XCTAssertEqual(RepeatEpisodeChecker.resultWithoutShowNotes(released: Date(timeIntervalSinceNow: -7 * 24 * 60 * 60)), .isNew)
     }
 
+    func testShowNotesAreKeptWhenTheServerNoLongerHasThem() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let notes = "How a small town in Tasmania became the centre of the world's poppy industry."
+        let old = EpisodeShowNotes(title: "The poppy town", released: try date(2025, 12, 1), text: notes)
+        let fresh = EpisodeShowNotes(title: "Summer Listening: The poppy town", released: try date(2026, 12, 30), text: notes)
+        let others = ["Why are we shy?", "Time travel is possible"].map { EpisodeShowNotes(title: $0, released: nil, text: $0) }
+
+        _ = await ShowNotesArchive(folder: folder).add(PodcastShowNotes(episodes: ["old": old, "a": others[0]]), podcastUuid: podcastUuid)
+        let archive = ShowNotesArchive(folder: folder)
+        let all = await archive.add(PodcastShowNotes(episodes: ["fresh": fresh, "a": EpisodeShowNotes(title: "Why are we shy?", released: nil, text: ""), "b": others[1]]), podcastUuid: podcastUuid)
+
+        XCTAssertEqual(Set(all.episodes.keys), ["old", "fresh", "a", "b"])
+        XCTAssertEqual(all.episodes["a"]?.text, "Why are we shy?")
+        XCTAssertEqual(RepeatEpisodeEvidence.reason(episode: fresh, in: all)?.earlierRelease, old.released)
+
+        // A server problem doesn't lose anything
+        let afterProblem = await archive.add(PodcastShowNotes(), podcastUuid: podcastUuid)
+        XCTAssertEqual(afterProblem.episodes.count, 4)
+        let unknown = await archive.showNotes(podcastUuid: otherPodcastUuid)
+        XCTAssertNil(unknown)
+    }
+
+    func testTheListeningHistoryIsDownloadedOnce() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let archive = ShowNotesArchive(folder: folder)
+        func played(_ uuid: String, _ date: Date) -> Episode {
+            let episode = Episode()
+            episode.uuid = uuid
+            episode.podcastUuid = podcastUuid
+            episode.lastPlaybackInteractionDate = date
+            return episode
+        }
+        let downloaded = try date(2026, 12, 20)
+        let history = [played("here", try date(2026, 12, 25)), played("gone from the server", try date(2026, 12, 10))]
+
+        let before = await archive.podcastsToDownload(history: history)
+        XCTAssertEqual(before, [podcastUuid])
+
+        _ = await archive.add(PodcastShowNotes(episodes: ["here": EpisodeShowNotes(title: "Here", released: nil, text: "Here")]), podcastUuid: podcastUuid, date: downloaded)
+        let after = await archive.podcastsToDownload(history: history)
+        XCTAssertEqual(after, [])
+
+        let playedSince = await archive.podcastsToDownload(history: history + [played("new", try date(2026, 12, 21))])
+        XCTAssertEqual(playedSince, [podcastUuid])
+    }
+
     func testShowNotesBecomePlainText() {
         let html = "<p>This episode <b>originally</b> aired in&nbsp;2016</p>\n<p>Q&amp;A</p>"
 
